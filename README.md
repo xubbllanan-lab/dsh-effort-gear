@@ -14,6 +14,14 @@
 
 ![Low / High / Max 三档火星对比](./screenshots/three-tiers.png)
 
+**7 档全量显示（`Off / Minimal / Low / Medium / High / Xhigh / Max`）——圆点条带只在杠杆左侧：**
+
+![7 档推理等级弹窗，圆点条带只在杠杆左侧](./screenshots/seven-levels.png)
+
+**v1.1.0 DSH 插件版启动实拍（`minimax-m4`，5 档）——插件自动打补丁后弹窗正常渲染：**
+
+![v1.1.0 插件版实拍，minimax-m4 5 档圆点条带](./screenshots/live-plugin.png)
+
 ## 功能
 
 - **任意档位数全部渲染**：档位从模型 `reasoning.efforts` 实时读取，不写死 4 档；Kimi `kimi-k3.2-flash` 6 档（`Off/Low/Medium/High/Xhigh/Max`）、DeepSeek V4.1 Flash 1214 7 档（含 `Minimal`）都可点、标签不重叠。轨道下方保留可点击档位标签，也支持拖拽轨道与键盘 `←/→/Home/End`。
