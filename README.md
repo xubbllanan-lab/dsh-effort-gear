@@ -12,15 +12,15 @@
 - High · 600K 档锚点：32 颗青色火星
 - Max · 1M 档锚点：64 颗蓝色火星
 
-![Low / High / Max 三档火星对比](./screenshots/three-tiers.png)
+![Low / High / Max 三档火星对比](./screenshots/v1.1.0-three-tiers.png)
 
 **7 档全量显示（`Off / Minimal / Low / Medium / High / Xhigh / Max`）——圆点条带只在杠杆左侧：**
 
-![7 档推理等级弹窗，圆点条带只在杠杆左侧](./screenshots/seven-levels.png)
+![7 档推理等级弹窗，圆点条带只在杠杆左侧](./screenshots/v1.1.0-seven-levels.png)
 
 **v1.1.0 DSH 插件版启动实拍（`minimax-m4`，5 档）——插件自动打补丁后弹窗正常渲染：**
 
-![v1.1.0 插件版实拍，minimax-m4 5 档圆点条带](./screenshots/live-plugin.png)
+![v1.1.0 插件版实拍，minimax-m4 5 档圆点条带](./screenshots/v1.1.0-live-plugin.png)
 
 ## 功能
 
@@ -92,7 +92,7 @@
 - `cordis.patch.yml` — DSH bundle 清单（`dsh.bundle.patch`）。
 - `effort-gear-ui.js` — 滑块 UI 可读源码（顶层 `function M1(e){` … `/* EFFORT_GEAR_V1_END */`；0.24.0 由补丁器重命名为 `z1` 并替换 `M1`/`Sl`/`k1`/`AS` 依赖名）。
 - `apply-effort-gear.mjs` — 手动补丁脚本（无第三方依赖，仅用 Node 内置模块）。
-- `screenshots/three-tiers.png` — 本机正式 DSH 窗口实拍拼图；`screenshots.json` — 市场详情页预览图声明。
+- `screenshots/v1.1.0-three-tiers.png`、`v1.1.0-seven-levels.png`、`v1.1.0-live-plugin.png` — 本机正式 DSH 窗口实拍；`screenshots.json` — 市场详情页 3 张预览图声明。
 - `LICENSE` — MIT。
 
 ## 兼容性说明
