@@ -1,0 +1,28 @@
+{
+  "name": "dsh-effort-gear",
+  "version": "1.0.0",
+  "description": "Context Gear-style thinking effort slider for dsh-claude-style on DeepSeek Harness: round-dot strip left of the lever, Context Gear 300K/600K/1M impact sparks and magnetic glide.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "keywords": [
+    "dsh",
+    "dsh-claude-style",
+    "deepseek-harness",
+    "effort",
+    "reasoning-effort",
+    "ui"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xubbllanan-lab/dsh-effort-gear.git"
+  },
+  "bugs": {
+    "url": "https://github.com/xubbllanan-lab/dsh-effort-gear/issues"
+  },
+  "homepage": "https://github.com/xubbllanan-lab/dsh-effort-gear#readme",
+  "scripts": {
+    "apply": "node apply-effort-gear.mjs",
+    "check": "node --check effort-gear-ui.js && node --check apply-effort-gear.mjs"
+  }
+}
