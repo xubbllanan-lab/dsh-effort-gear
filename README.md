@@ -1,12 +1,27 @@
 # Effort Gear（`dsh-effort-gear`）
 
-把 **dsh-claude-style** 皮肤里原有的「推理等级 / 思考强度」滑块，替换成与 **Context Gear** 同风格的圆点条带 UI：杠杆左侧 5 行小圆点、磁吸滑行、落档撞击火星与回弹涟漪。
+把 **dsh-claude-style** 皮肤里原有的「推理等级 / 思考强度」滑块，替换成与 **Context Gear** 同风格的圆点条带 UI：杠杆左侧 5 行小圆点、磁吸滑行、落档撞击火星与回弹涟漪，并在 v1.2.0 起提供可开关的 **Auto 思考强度模式**——按当前提问自动选择当前模型合法档位。
 
 > 这是一个 DSH 插件包（`dsh.bundle` 清单齐全），安装到 DSH profile 后会在启动时自动为同 profile 的 `dsh-claude-style` 皮肤打上补丁；不改 DSH 依赖，也不修改皮肤源码仓库。支持 `dsh-claude-style` **0.24.x** 与 **0.25.x**（Windows）。
 
 ## 界面预览
 
-真实 DSH 窗口实拍（DeepSeek V4.1 Flash 1214，7 档 `Off / Minimal / Low / Medium / High / Xhigh / Max`；Kimi `kimi-k3.2-flash` 等 6 档与任意档位模型同样适配）：
+**v1.2.0 Auto 模式（真机实拍，`deepseek-v4.1-flash-economy`，4 档 `Off / Low / High / Max`）：**
+
+- 顶栏显示 `Auto · Max`，右侧绿色 `Auto` 胶囊为开启态；本轮提问被分类为「最高」档，实际请求头确认为 `reasoningEffort: "max"`。
+- 圆点条带只在杠杆左侧，都是小圆点；杠杆落档时从轮廓迸出与档位对应的火星。
+
+![v1.2.0 Auto · Max 弹窗，圆点条带只在杠杆左侧](./screenshots/v1.2.0-auto-max.png)
+
+**v1.2.0 底栏 Auto 触发器实拍（`minimax-m4`，5 档）：**
+
+![v1.2.0 底栏触发器显示绿色 Auto，弹窗显示 Auto 开关](./screenshots/v1.2.0-live.png)
+
+**v1.2.0 真实请求实拍（Auto 开启，短问候自动降为 Low 档）：**
+
+![v1.2.0 真实问候请求，底栏显示 Auto](./screenshots/v1.2.0-live-request.png)
+
+**v1.1.0 沿用：真机实拍（DeepSeek V4.1 Flash 1214，7 档 `Off / Minimal / Low / Medium / High / Xhigh / Max`；Kimi `kimi-k3.2-flash` 等 6 档与任意档位模型同样适配）**
 
 - Low · 300K 档锚点：12 颗绿色火星
 - High · 600K 档锚点：32 颗青色火星
@@ -34,6 +49,27 @@
   - 滑行：rAF 凸缓动 `0.28p + 0.72p²`，时长 `clamp(140 + dist*0.5, 150, 255)ms`；落定瞬间触发落档三件套——杠杆 WAAPI 回弹抖动（370ms）、3 层回弹涟漪环、火星喷发；`Off` / Default 不喷火星。
   - 尊重 `prefers-reduced-motion`：静态点阵，无脉动 / 无火星。
 - **修复点击被旧状态取消**：dsh-claude-style 切换档位后外部状态会先回流一条旧档位，曾导致滑行与火星被取消；当前用 800ms 短保护窗忽略旧值回流，保证每次点击都完整滑行并触发火星。
+
+## Auto 思考强度模式（v1.2.0 新增）
+
+弹窗顶栏右侧的 **Auto** 胶囊是全局开关（绿色圆点 + 绿色文字为开启，灰色为关闭），状态持久化在：
+
+```text
+<profile>\.dsh-effort-gear\auto-state.json
+```
+
+默认关闭（`config.autoByDefault === true` 时可改为默认开启）。
+
+- **如何生效**：开启后，插件在 `llm.prepareCall` 接缝按当前用户提问打分，分为 `light / balanced / deep / max` 四档，再从当前模型 `reasoning.efforts` 真实列表里选一个合法档位：跳过 `off/none/disabled/no-think`；`light` 取最低思考档；`balanced` 优先显式 `medium/mid/balanced`，否则按排名约 40%；`deep` 取排名约 70%；`max` 取最高档。模型没有思考档位或只有 `off` 时保持原请求不动。
+- **界面反馈**：Auto 生效时弹窗顶栏显示 `Auto` 或 `Auto · <上次实际选中的档位名>`（仅当上次选档属于当前模型）；底栏触发器显示绿色 `Auto`；点击任意手动档位、Default 或拖动杠杆会立即退出 Auto，并回到手动选择。
+- **只管主对话请求**：会话标题生成等辅助 LLM 调用（小 `maxTokens` 且不带 `reasoningEffort`）不会被改写，不会污染 `lastChoice`；工具续步（本步没有新用户消息）沿用上一档分类。Auto 是 profile 级全局开关，不是按会话独立保存。
+- **失败回退**：`resolveModelInfo` 失败或解析不到合法档位时原样放行原请求；改写后的 `prepareCall` 抛错时自动用原 `config` 重试，并记录 `fallbacks` 计数。
+- **状态查询（宿主 HTTP API，同源/回环 trust fence）**：
+  - `GET /dsh-effort-gear/api/state` — `{ok, auto, lastChoice, diagnostics}`
+  - `POST /dsh-effort-gear/api/set` — body `{"auto": true|false}`
+  - `GET /dsh-effort-gear/api/health` — 版本、路由、接缝与诊断
+- **本机实测（2026-12-31）**：DSH 桌面正式窗口，新建会话 `deepseek-v4.1-flash-economy`（4 档 `Off/Low/High/Max`）——第 1 轮「你好」分类 `light`，请求头记录 `reasoningEffort: "low"`；同一会话第 2 轮要求严谨推导的长提问分类 `max`，请求头记录 `reasoningEffort: "max"`（`overrides: 1`）；两次会话标题请求仍保持 `off` 且没有覆盖 `lastChoice`。测试 `node --test tests/auto.test.mjs` 共 8 项全部通过。
+- **边界**：Auto 是基于提示词特征的确定性启发式，不承诺与模型语义能力判断完全一致，也不代表模型厂商的官方能力分级；它只从模型声明的 `efforts` 里选档，不创造不存在的档位。
 
 ## 安装
 
@@ -87,12 +123,14 @@
 
 ## 文件
 
-- `lib/index.js` — DSH 插件宿主入口：启动时定位同 profile 的 `dsh-claude-style` 并调用补丁器（失败只记日志，不阻塞 DSH 启动）。
+- `lib/index.js` — DSH 插件宿主入口：启动时定位同 profile 的 `dsh-claude-style` 并调用补丁器；同时提供 Auto 模式的 `llm.prepareCall` 接缝、会话分类记录与 HTTP API。
+- `lib/auto.js` — Auto 纯策略模块：`classifyPrompt`、`pickEffortForTier`、档位标签与统计。
 - `lib/patch.js` — 幂等补丁/备份/升级逻辑（无第三方依赖）。
+- `tests/auto.test.mjs` — Auto 分类、选档、宿主 API、标题调用豁免、失败回退与皮肤补丁测试（8 项）。
 - `cordis.patch.yml` — DSH bundle 清单（`dsh.bundle.patch`）。
-- `effort-gear-ui.js` — 滑块 UI 可读源码（顶层 `function M1(e){` … `/* EFFORT_GEAR_V1_END */`；0.24.0 由补丁器重命名为 `z1` 并替换 `M1`/`Sl`/`k1`/`AS` 依赖名）。
+- `effort-gear-ui.js` — 滑块 UI 可读源码（顶层 `function M1(e){` … `/* EFFORT_GEAR_V1_END */`；0.24.0 由补丁器重命名为 `z1` 并替换 `M1`/`Sl`/`k1`/`AS` 依赖名），含 Auto 胶囊、底栏 Auto 显示与手动退出逻辑。
 - `apply-effort-gear.mjs` — 手动补丁脚本（无第三方依赖，仅用 Node 内置模块）。
-- `screenshots/v1.1.0-three-tiers.png`、`v1.1.0-seven-levels.png`、`v1.1.0-live-plugin.png` — 本机正式 DSH 窗口实拍；`screenshots.json` — 市场详情页 3 张预览图声明。
+- `screenshots/v1.2.0-auto-max.png`、`v1.2.0-live.png`、`v1.2.0-live-request.png` — v1.2.0 Auto 本机正式窗口实拍；`v1.1.0-*` 保留为旧版归档；`screenshots.json` — 市场详情页 3 张预览图声明（指向 v1.2.0）。
 - `LICENSE` — MIT。
 
 ## 兼容性说明
