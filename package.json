@@ -1,12 +1,27 @@
 {
   "name": "dsh-effort-gear",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Context Gear-style thinking effort slider for dsh-claude-style on DeepSeek Harness: round-dot strip left of the lever, Context Gear 300K/600K/1M impact sparks and magnetic glide.",
   "license": "MIT",
   "type": "module",
-  "private": true,
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "effort-gear-ui.js",
+    "apply-effort-gear.mjs",
+    "cordis.patch.yml",
+    "screenshots",
+    "screenshots.json",
+    "README.md",
+    "LICENSE"
+  ],
   "keywords": [
     "dsh",
+    "dsh-plugin",
     "dsh-claude-style",
     "deepseek-harness",
     "effort",
@@ -21,8 +36,13 @@
     "url": "https://github.com/xubbllanan-lab/dsh-effort-gear/issues"
   },
   "homepage": "https://github.com/xubbllanan-lab/dsh-effort-gear#readme",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
   "scripts": {
     "apply": "node apply-effort-gear.mjs",
-    "check": "node --check effort-gear-ui.js && node --check apply-effort-gear.mjs"
+    "check": "node --check lib/index.js && node --check lib/patch.js && node --check effort-gear-ui.js && node --check apply-effort-gear.mjs"
   }
 }

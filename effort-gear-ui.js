@@ -3,6 +3,7 @@
    pulsing in the selected tier's color; no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
+  /* EFFORT_GEAR_PLUGIN_REV 1.1.0 */
   var doc = document;
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
   function clampN(v,a,b){ return v<a?a:v>b?b:v; }
