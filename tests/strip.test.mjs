@@ -112,12 +112,12 @@ test('stripDotProb integrated over a strip matches target spatial density for si
   // Empirical occupancy rate must match the theoretical average p of those exact cells.
   let totalOcc = 0, totalSlots = 0, sumTheoP = 0;
   let nearLeverOn = 0, nearLeverTotal = 0, nearLeverSumP = 0;
-  const startX = 1, firstCx = startX + 1.5;
+  const startX = 1, firstCx = startX + 1.55;
   for (const knobX of [44, 72.8, 101.6, 130.4, 159.2, 188, 220]) {
     const lastCx = knobX;
     for (let c = 0; c < 43; c++) {
-      const bcx = startX + 1.5 + c * 5.5;
-      if (bcx - 1.9 >= knobX) continue;
+      const bcx = startX + 1.55 + c * 5.5;
+      if (bcx - 1.55 >= knobX) continue;
       const p = stripDotProb(bcx, firstCx, lastCx);
       for (let r = 0; r < 5; r++) {
         totalSlots++; sumTheoP += p;
@@ -133,10 +133,11 @@ test('stripDotProb integrated over a strip matches target spatial density for si
   assert.ok(nearLeverOn / Math.max(1, nearLeverTotal) >= 0.95, `near-lever occupied rate should be ~1, got ${nearLeverOn / nearLeverTotal}`);
 });
 
-test('UI source draws crisp circles only, solid tier color, right->left survival belt clipped flush to lever, centered labels, rev 1.3.6', () => {
-  assert.equal(PATCH_REV, '1.3.6');
-  assert.ok(REV_MARK.includes('1.3.6'));
-  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.6'));
+test('UI source draws crisp circles only, solid tier color, right->left survival belt clipped flush to lever, centered labels, rev 1.3.7', () => {
+  assert.equal(PATCH_REV, '1.3.7');
+  assert.ok(REV_MARK.includes('1.3.7'));
+  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.7'));
+  assert.ok(uiSource.includes('ROW_STEP = 4.0, CELL = 3.1, DOT_R = 1.55, ROWS = 6'), 'must use 6-row compact round-dot geometry');
 
   const drawStart = uiSource.indexOf('function drawFrame(');
   const drawEnd = uiSource.indexOf('function spawnImpact', drawStart);
@@ -207,8 +208,8 @@ test('survival belt: dots move right->left from the lever, 100% alive at lever, 
     extractFn(uiSource, 'stripDotProb') + '\n' + extractFn(uiSource, 'stripCellOn') + '; return { stripDotProb, stripCellOn };'
   )((v, lo, hi) => Math.min(hi, Math.max(lo, v)));
 
-  const COL_STEP = 5.5, ROW_STEP = 5.0, ROWS = 5, startX = 1, startY = 4.5, cssW = 236;
-  const firstCx = startX + 1.5, clipRight = 236;
+  const COL_STEP = 5.5, ROW_STEP = 4.0, ROWS = 6, startX = 1, startY = 3.5, cssW = 236;
+  const firstCx = startX + 1.55, clipRight = 236;
   const beltX = (k, scrollPx) => startX + k * COL_STEP - scrollPx;
 
   // Direction: fixed dot identity k moves strictly LEFT as scrollPx grows.
@@ -226,8 +227,8 @@ test('survival belt: dots move right->left from the lever, 100% alive at lever, 
     for (let r = 0; r < ROWS; r++) {
       for (let k = kMin; k <= kMax; k++) {
         const bx = beltX(k, scrollPx);
-        const bcx = bx + 1.5;
-        if (bcx - 1.9 >= clipRight || bcx + 1.9 <= 0) continue;
+        const bcx = bx + 1.55;
+        if (bcx - 1.55 >= clipRight || bcx + 1.55 <= 0) continue;
         const p = stripDotProb(bcx, firstCx, clipRight);
         const b = Math.min(bands - 1, Math.floor((bcx / clipRight) * bands));
         bandTotal[b]++;
@@ -250,7 +251,7 @@ test('survival belt: dots move right->left from the lever, 100% alive at lever, 
       let wasAlive = true;
       for (let step = 0; step <= 100; step++) {
         const scrollPx = step * 2; // moves the dot left by 2px per step
-        const bcx = beltX(k, scrollPx) + 1.5;
+        const bcx = beltX(k, scrollPx) + 1.55;
         const p = stripDotProb(bcx, firstCx, clipRight);
         const alive = stripCellOn(r, k, p);
         if (!wasAlive) assert.equal(alive, false, `dot (${r},${k}) resurrected after death`);

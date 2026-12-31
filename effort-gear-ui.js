@@ -1,5 +1,5 @@
 /* EFFORT_GEAR_V2 :: replacement for dsh-claude-style's effort popover slider.
-   Round-dot matrix (small circles, 5 rows) clipped continuously to the LEFT of the lever
+   Round-dot matrix (small circles, 6 rows) clipped continuously to the LEFT of the lever
    via clip-path (zero grey gap next to the lever, atomic with knob translate).
    Dots spawn at the lever (right edge, 100% survival) and scroll continuously right -> left;
    each dot carries a fixed survival threshold T = hash(row, beltColumn): it stays alive while
@@ -9,7 +9,7 @@
    no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
-  /* EFFORT_GEAR_PLUGIN_REV 1.3.6 */
+  /* EFFORT_GEAR_PLUGIN_REV 1.3.7 */
   var doc = document;
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
   function clampN(v,a,b){ return v<a?a:v>b?b:v; }
@@ -170,11 +170,11 @@ function M1(e){
     return { lut:lut, color:accent, accent:accent, dark:dark, speed:stripSpeedForTier(n, idx), burst:burst };
   }
 
-  /* ---------- round-dot matrix (5 rows, small crisp circles, strictly left of the lever) ---------- */
+  /* ---------- round-dot matrix (6 rows, small crisp circles, strictly left of the lever) ---------- */
   var ctx = canvas.getContext ? canvas.getContext('2d') : null;
   var TAU = Math.PI * 2;
-  var COL_STEP = 5.5, ROW_STEP = 5.0, CELL = 3, DOT_R = 1.9, ROWS = 5;
-  var cssW = 0, cssH = 0, lastDpr = 0, startX = 1.5, startY = 4.5, cols = 47, blocks = [];
+  var COL_STEP = 5.5, ROW_STEP = 4.0, CELL = 3.1, DOT_R = 1.55, ROWS = 6;
+  var cssW = 0, cssH = 0, lastDpr = 0, startX = 1.55, startY = 3.5, cols = 47, blocks = [];
   var curStyle = null, prevStyle = null, activeTier = 0, fadeStart = -1e9, lastDrawSig = '';
   var lastFrame = 0;
   var scrollPx = 0, scrollLast = 0;
@@ -214,7 +214,7 @@ function M1(e){
     if (!ctx) return;
     var w = matrix.clientWidth || 236;
     var h = matrix.clientHeight || 30;
-    // Force at least 2x backing store so the Ø3.8px dots stay visibly ROUND on 1x displays.
+    // Force at least 2x backing store so the Ø3.1px dots stay visibly ROUND on 1x displays.
     var dpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
     syncStripClip();
     if (w === cssW && h === cssH && dpr === lastDpr && blocks.length) return;
@@ -303,7 +303,7 @@ function M1(e){
     // Dots intersecting [0, clipRight) are drawn; clip-path cuts cleanly at clipRight underneath the opaque knob (zero grey seam).
     if (clipRight < 0.5) { ctx.globalAlpha = 1; return; }
     // Survival probability p ramps linearly from 0% at track-left first column center to 100% at the lever left edge (lastCx = clipRight).
-    var firstCx = startX + 1.5, lastCx = clipRight;
+    var firstCx = startX + CELL / 2, lastCx = clipRight;
     var dots = [];
     // Infinite belt grid anchored to matrix coordinates, scrolling left by scrollPx:
     // dot x = startX + k*COL_STEP - scrollPx. New columns enter from the right, so dots are born at the
@@ -311,10 +311,10 @@ function M1(e){
     var kMin = Math.floor((scrollPx - startX - DOT_R) / COL_STEP);
     var kMax = Math.ceil((scrollPx + cssW + DOT_R - startX) / COL_STEP);
     for (var r=0; r<ROWS; r++){
-      var cy = startY + r*ROW_STEP + 1.5;
+      var cy = startY + r*ROW_STEP + CELL / 2;
       for (var k=kMin; k<=kMax; k++){
         var bx = startX + k*COL_STEP - scrollPx;
-        var bcx = bx + 1.5;
+        var bcx = bx + CELL / 2;
         if (bcx - DOT_R >= clipRight) continue;
         if (bcx + DOT_R <= 0) continue;
         var p = stripDotProb(bcx, firstCx, lastCx);
