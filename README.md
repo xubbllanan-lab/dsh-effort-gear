@@ -1,41 +1,56 @@
 # Effort Gear（`dsh-effort-gear`）
 
-**当前版本：v1.3.13**（2026-12-31）——本轮三件事一起落地：①**指针指向档位跟随 + 精确落档**：按鼠标位置相对各档位中心的中点分界实时计算指向档位（`dragDetentIndex`），鼠标指到哪个档位滑块就滑到哪个档位，同一次按住不松手可以连续左右跨档来回跟随（不再一托冲最右、也不再卡死在第一档）；滑块**绝不停在两个档位中间**——每次换档只调 `glideKnobTo(posForIndex(idx))` 滑入精确档位坐标（落点强制精确赋值 `targetX`），松手提交最终指向档位；纯点击轨道也落到点击档并触发差速火星。②**黑描边抓手光标（与 Context Gear 一致）**：鼠标移到滑块轨道任意位置都会变成**带黑色描边的张开抓手**（白色手掌填充 `#ffffff` + `2.2px` 黑色外轮廓描边 + `1.5px` 指缝内描边，浅色和深色背景下都看得清），按住拖动时切换为**带黑色描边的握紧抓手**（`grabbing`），松手恢复张开抓手；③**自愈合补丁守卫（防重启/依赖同步冲掉补丁）**：插件宿主在运行期间持续守护同 profile 的 `dsh-claude-style/lib/client.js`，一旦宿主重启依赖同步（`pnpm install`）或外部覆盖把前端滑块补丁冲掉，守卫自动从 pristine 原版备份重打当前 `1.3.13` 补丁，**无需人工补打**。
+**当前版本：v1.3.14**（2026-12-31）——更好看的手型光标 + 更细的描边，并修好“按住不变握拳手”：①**Phosphor 圆润手型（MIT 许可）**：弃用旧版手绘折线多边形手（用户反馈“手有点丑、描边粗得连手都看不清”），改用 [Phosphor Icons](https://github.com/phosphor-icons/core)（MIT 开源许可）的 `hand-fill`（张开手）与 `hand-grabbing-fill`（握紧拳头）专业曲线手型路径，修长圆润四指、自然侧伸拇指，单 `<path>` 轮廓干净；②**细黑描边（实宽约 1.1px）+ 掌心热点**：白色手掌填充 `#ffffff` + 单条外轮廓黑描边 `stroke-width="9"`（在 256 视口画到 32px 光标时实际宽度 `9×32/256 ≈ 1.125px`，不到旧版 2.2px 外描边的一半），**彻底去掉 1.5px 粗内指缝线**，掌心干净不糊；热点移到掌心 `(16, 14)`；③**修复按住拖动仍是张开手的优先级缺陷**：v1.3.13 中轨道张开手规则 `body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track *` 优先级 `(0,3,1)` 高于全局 `html[data-dsh-effort-grabbing="1"] body *` 的 `(0,1,2)`，导致按住拖动时张开手 `!important` 压过握紧手；v1.3.14 在 `grabbing` 规则中补上同路径高优先级选择器（`(0,4,2)`），**确保悬停是张开手、按住拖动切实切为握拳手、松手恢复张开手**。此前 v1.3.13 已落地的**指针指向档位跟随 + 精确落档（绝不停缝隙、同次按住连续跨档跟随）**与**自愈合补丁守卫**保持不变。
 把 **dsh-claude-style** 皮肤里原有的「推理等级 / 思考强度」滑块，替换成与 **Context Gear** 同风格的圆点条带 UI：杠杆左侧 6 行紧凑小圆点（点径 `Ø3.1px`、行距 `4.0px`），条带紧贴杠杆左沿零灰缝。**v1.3.5 起小圆点不再是原地闪烁，而是从杠杆左沿（右端）以 100% 存活率生成、持续从右往左流动，左端存活率降到 0%，小点随流动按存活概率逐渐消失**；档位越高，条带流动越快（`16 → 120 px/s`）。**v1.3.6 起切换档位时小点条带不再瞬间硬切：颜色与流动速度按 320ms smoothstep 从旧档平滑过渡到新档，位置连续不跳变**（点击档位标签、拖拽轨道、宿主同步换档都走同一段过渡，与 Context Gear 的 320ms 交叉淡化+速度缓动一致）。同时保留磁吸滑行、悬停立即弹出并爆发、落档撞击差速火星与回弹涟漪。
 
 **从 v1.3.0 起，本插件为纯手动模式：Auto 思考强度功能已彻底移除。** 插件不再读取或改写任何 LLM 请求参数，不挂钩模型调用，不自动切换思考强度，目的是避免自动切档打穿提示词前缀缓存、造成重复计算与额外费用。**v1.3.1** 修复了杠杆前灰缝和 `Max` 标签偏心问题；**v1.3.3** 把小圆点改为随档位变频的闪烁（已被 v1.3.5 的右→左存活流动取代）；**v1.3.4** 把滑块特效对齐 Context Gear：鼠标悬停底栏思考强度按钮**立即弹出**弹窗并让滑块爆发火星，落到**任意档位（含最低档 `Off`/`Low`）**都会撞击喷出该档位颜色、速度分级的差速火星；**v1.3.5** 小点逻辑改为**右→左流动 + 固定存活阈值逐渐消失**，档位越高流速越快；**v1.3.6** 切换档位时小圆点条带增加 **320ms smoothstep 过渡动画**：颜色与流动速度同步从旧档缓动到新档，点击档位、拖拽轨道与宿主状态回流都平滑过渡，不再瞬间硬切；**v1.3.7** 两边圆点条带同步从 5 行改为 **6 行紧凑点阵**（点径 `1.55px`、行距 `4.0px`，条带高度不变）；**v1.3.8–v1.3.9** 曾尝试拖动连续跟手与 `SNAP_SMOOTH` 曲线（其中 `v1.3.10` 方向逐档吸附、`v1.3.12` 指针跟随初版均已迭代收敛）；**v1.3.13** 统一收敛为清晰的指针指向最近档跟随 + 精确落档，并新增黑描边抓手光标与自愈合补丁守卫。
 
 > 这是一个 DSH 插件包（`dsh.bundle` 清单齐全），安装到 DSH profile 后会在启动时自动为同 profile 的 `dsh-claude-style` 皮肤打上补丁；不改 DSH 依赖，也不修改皮肤源码仓库。支持 `dsh-claude-style` **0.24.x** 与 **0.25.x**（Windows）。
 
-## 界面预览（v1.3.13 最新实拍）
+## 界面预览（v1.3.14 最新实拍）
 
-以下 **v1.3.13** 图片全部取自本次更新后的正式 DSH 窗口实拍（模型 `kimi-k3.2-flash`，`dsh-claude-style@0.25.0`），未拿旧版本截图复制充数（旧 `v1.3.10-live-*` 等历史图已移入下方历史归档保留，文件不删除）：
+以下 **v1.3.14** 界面图片全部取自本次更新后在家庭电脑正式 DSH 窗口实拍的全新截图（模型 `kimi-k3.2-flash`，`dsh-claude-style@0.25.0`），未拿旧版本截图复制充数（旧 `v1.3.13-live-*`、`v1.3.10-live-*` 等历史图已移入下方历史归档保留，文件不删除）：
 
-**1. 三档条带实拍对比（Low / Medium / Max，弹窗与底栏档位同步同框）：**
+**1. 三档条带实拍对比（Low / Medium / Max 弹窗实拍拼图）：**
 
-![v1.3.13 Low / Medium / Max 三档实拍拼图](./screenshots/v1.3.13-live-three-tiers.png)
+![v1.3.14 Low / Medium / Max 三档实拍拼图](./screenshots/v1.3.14-live-three-tiers.png)
 
-**2. 黑描边抓手光标实测（Windows 系统真实光标句柄 GetCursorInfo + CopyIcon 原生绘制，左：Effort 悬停张开抓手；中：按住拖动握紧抓手；右：Context 悬停张开抓手，每组左为系统原尺寸、右为放大细节展示）：**
+**2. 定制手型光标展示（直接取插件内嵌的同一份 SVG 手型路径渲染：左为悬停张开手 grab、右为按住拖动握紧手 grabbing；每侧同时展示 32px 原尺寸置于滑块轨道色背景的效果与矢量放大细节）：**
 
-![v1.3.13 / v0.2.21 黑描边抓手光标 Win32 实测](./screenshots/v1.3.13-live-grab-cursor.png)
+![v1.3.14 定制手型光标（张开手与握紧手）](./screenshots/v1.3.14-live-grab-cursor.png)
 
-- 光标样式为内嵌 SVG data URI（`32×32`），白手掌填充 `#ffffff`、外轮廓 `#000000` 描边 `2.2px`、指缝内描边 `1.5px`，光标热点为 `(16, 12)`；
-- 悬停轨道为张开抓手（`grab` 回退），按住拖动切换为握紧抓手（`grabbing` 回退），拖动期间通过 `html[data-dsh-effort-grabbing="1"]` 让整条页面跟随保持握紧抓手，避免鼠标移出轨道瞬间变回箭头。
+- 光标为内嵌 SVG data URI（`32×32`，`viewBox="0 0 256 256"`），手型路径来自 Phosphor Icons（MIT），单 `<path>` 无内部杂线；
+- 白色手掌填充 `#ffffff`，细黑描边 `stroke="#000000" stroke-width="9"`（32px 下实宽约 `1.125px`），`stroke-linejoin="round"` / `stroke-linecap="round"`，光标热点 `(16, 14)` 位于掌心；
+- 悬停轨道及内部旋钮/子元素均为张开手（`grab` 回退），按住拖动时通过 `html[data-dsh-effort-grabbing="1"]` 及高优先级轨道规则锁定为握紧拳头（`grabbing` 回退），松手恢复张开手。
 
-**3. 正式窗口 Low 档实拍（2 倍高清裁剪）：**
+**3. 正式窗口 Low 档实拍（2 倍高清弹窗裁剪）：**
 
-![v1.3.13 Low 档弹窗实拍](./screenshots/v1.3.13-live-Low-popover.png)
+![v1.3.14 Low 档弹窗实拍](./screenshots/v1.3.14-live-Low-popover.png)
 
-**4. 正式窗口 Medium 档实拍（2 倍高清裁剪）：**
+**4. 正式窗口 Medium 档实拍（2 倍高清弹窗裁剪）：**
 
-![v1.3.13 Medium 档弹窗实拍](./screenshots/v1.3.13-live-Medium-popover.png)
+![v1.3.14 Medium 档弹窗实拍](./screenshots/v1.3.14-live-Medium-popover.png)
 
-**5. 正式窗口 Max 档实拍（2 倍高清裁剪，满密深蓝点带火星）：**
+**5. 正式窗口 Max 档实拍（2 倍高清弹窗裁剪，满密深蓝点带落档火星）：**
 
-![v1.3.13 Max 档弹窗实拍](./screenshots/v1.3.13-live-Max-popover.png)
+![v1.3.14 Max 档弹窗实拍](./screenshots/v1.3.14-live-Max-popover.png)
 
 <details>
-<summary>历史版本截图归档（v1.3.10 / v1.2.x 含已移除的 Auto 按钮 / v1.1.0 旧版点阵，仅存档，不代表当前版本）</summary>
+<summary>历史版本截图归档（v1.3.13 / v1.3.10 / v1.2.x 含已移除的 Auto 按钮 / v1.1.0 旧版点阵，仅存档，不代表当前版本）</summary>
+
+以下 `v1.3.13-live-*` 图片属于 v1.3.13 历史版本（旧粗黑边手型光标已被 v1.3.14 取代），文件保留归档不删除：
+
+![历史归档：v1.3.13 三档图](./screenshots/v1.3.13-live-three-tiers.png)
+
+![历史归档：v1.3.13 旧粗边抓手图](./screenshots/v1.3.13-live-grab-cursor.png)
+
+![历史归档：v1.3.13 Low](./screenshots/v1.3.13-live-Low-popover.png)
+
+![历史归档：v1.3.13 Medium](./screenshots/v1.3.13-live-Medium-popover.png)
+
+![历史归档：v1.3.13 Max](./screenshots/v1.3.13-live-Max-popover.png)
+
+
 
 以下 `v1.3.10-live-*` 图片属于 v1.3.10 历史版本（其中多张与早期版本字节相同，已于 v1.3.13 更正说明并停止作为主预览展示），文件保留归档不删除：
 
@@ -89,7 +104,7 @@
 
 ## 功能
 
-- **纯手动思考强度（v1.3.0 起，沿用至 v1.3.13）**：只渲染与替换滑块 UI；选档调用皮肤原生 `onPick`，最终走 DSH 原生 `session/selectModel`，插件不改写任何请求、不发任何前端网络请求。
+- **纯手动思考强度（v1.3.0 起，沿用至 v1.3.14）**：只渲染与替换滑块 UI；选档调用皮肤原生 `onPick`，最终走 DSH 原生 `session/selectModel`，插件不改写任何请求、不发任何前端网络请求。
 - **任意档位数全部渲染**：档位从模型 `reasoning.efforts` 实时读取，不写死 4 档；Kimi `kimi-k3.2-flash` 6 档（`Off/Low/Medium/High/Xhigh/Max`）、7 档含 `Minimal` 模型均可点、标签不重叠。轨道下方保留可点击档位标签，也支持拖拽轨道与键盘 `←/→/Home/End`。
 - **条带只在杠杆左边，小点右→左流动 + 存活率逐渐消失，紧贴杠杆零灰缝（v1.3.9）**：6 行小圆点（半径 `1.55px`、列距 `5.5px`、行距 `4.0px`，Canvas ≥2x 超采样）从轨道左端铺到杠杆左沿。横坐标 `x` 处的局部存活率 `p = stripDotProb(x, leftCx, clipRight)` 从左往右线性 `0% → 100%`（轨道左端首列格心处为 `0%`，杠杆左沿 `clipRight` 处为 `100%`）。小点以无限列号 `k` 作为身份，随 `scrollPx` 持续从右往左移动：`x = startX + k×5.5 − scrollPx`，新列从杠杆右沿进入，出生时 `p=1` 即 100% 存活。每颗点有固定存活阈值 `T = hash(row, k) ∈ [0,1)`，仅当 `p(x) > T` 时才绘制（`stripCellOn(r,k,p)`）；随小点向左流动 `p(x)` 逐渐降到 `T` 以下，该点按概率消失且不会复活。任意一帧的空间存活率都严格跟随 `0% → 100%` 斜坡。`scrollPx` 按档位流速累加：`stripSpeedForTier(n,i) = 16 + 104 × (i/(n−1))^1.35` px/s（最低档 16、最高档 120，6 档模型约 `27.8 / 46.5 / 68.5 / 93.0 / 120.0 px/s`），切档时流速平滑变化，位置连续不跳变。`prefers-reduced-motion` 下不滚动，冻结当前帧按同样阈值静态显示（仍是 0%→100% 存活率斜坡）。纯色绘制、恒 `alpha=1`（**v1.3.9 起切档采用 320ms smoothstep 过渡：颜色 `mixC(from,to,eased)` 与流速 `from + (to−from)×eased` 同步缓动，位置由 `scrollPx` 连续积分不跳位置；点击档位标签、拖拽轨道、宿主同步换档均走该过渡，`prefers-reduced-motion` 下瞬时切换不滚动**）。条带右边界通过 CSS `clip-path: inset(0 <rightInset>px 0 0)` 在杠杆左沿连续裁切，并与杠杆 `knob.style.translate` 在同一函数里用同一个 `knobX` 同时写入——静止和滑行途中都不留灰缝、不越过杠杆，杠杆右侧始终是干净的灰色空槽。`Off` 档为空，`Default` 档沿用原皮肤逻辑（此时杠杆隐藏，条带铺满轨道）。
 - **没有左飞火箭 / 方块 / 拖尾**：旧版 V1 的飞行物、方块点、尾焰与残留全部删除；小圆点实色与档位高亮色一致（墨绿→青蓝→深蓝随档位渐变，暗色主题自动提亮），不再有深浅不一或半透明鬼影。
@@ -101,25 +116,26 @@
   - **v1.3.4 悬停即弹出 + 打开即爆发火星（对齐 Context Gear）**：补丁把原生思考强度弹窗的悬停计时器从 `100ms 开 / 100ms 关` 改为 **`0ms 立即开 / 280ms 关`**（与 Context Gear 的 280ms 收起一致），鼠标移到输入框底栏思考强度按钮上弹窗立刻出现；弹窗从关到开的瞬间，当前档位的杠杆立即爆发一组火星 + 回弹环 + 杠杆回弹抖动（不用先点档位）。
   - 尊重 `prefers-reduced-motion`：在减少动态效果偏好下冻结小点流动（按固定阈值 `stripCellOn(r,k,p)` 静态显示，仍是 0% → 100% 存活率斜坡）、关闭火星喷发与杠杆回弹位移动效。
 - **修复点击被旧状态取消**：dsh-claude-style 切换档位后外部状态会先回流一条旧档位，800ms 短保护窗忽略旧值回流，保证点击完整滑行并触发火星。
-- **黑描边抓手光标（v1.3.13）**：轨道 `.dsh-claude-effort-track` 及其内部子元素默认使用内嵌 `32×32` SVG 张开抓手光标（`url("data:image/svg+xml,...") 16 12, grab`，白填充 `#ffffff` + 黑描边 `2.2px`）；拖动中根节点带 `data-dsh-effort-grabbing="1"`，全页面 `*` 选择器配合 `!important` 锁定为黑描边握紧抓手（`grabbing` 回退），松手清除属性恢复张开抓手。规则显式覆盖轨道与所有子节点，避免被皮肤原有 `cursor` 规则盖掉。
+- **细黑描边 Phosphor 手型光标（v1.3.14）**：轨道 `.dsh-claude-effort-track` 及其内部子元素默认使用内嵌 `32×32` SVG 张开手光标（`url("data:image/svg+xml,...") 16 14, grab`，Phosphor `hand-fill` 路径，白填充 `#ffffff` + 细黑描边 `stroke-width="9"` ≈ 1.125px）；按住拖动时根节点设 `html[data-dsh-effort-grabbing="1"]`，通过优先级 `(0,4,2)` 的高优先级规则把轨道、旋钮与全页面统一锁定为握拳手光标（Phosphor `hand-grabbing-fill` 路径，`16 14, grabbing`），松手或窗口 blur 清除属性恢复张开手。
 - **自愈合补丁守卫（v1.3.13）**：插件宿主启动完成首次补丁后，持续守护 `<profile>/node_modules/dsh-claude-style/lib/client.js`：
   - 监听机制：`fs.watch` 监听目标目录（`persistent: false`）+ 100ms 防抖合并写入事件，外加每 2 秒一次的 `stat` 兜底轮询（定时器 `unref()`）；
-  - 触发条件：发现目标文件不含当前版本标记 `EFFORT_GEAR_PLUGIN_REV 1.3.13` 时立即从备份重打补丁；
+  - 触发条件：发现目标文件不含当前版本标记 `EFFORT_GEAR_PLUGIN_REV 1.3.14` 时立即从备份重打补丁；
   - 备份零污染保护：重打补丁或建立备份前先执行 `buildPatched` 锚点完整性校验，只有确认是未被半写/未损坏的 pristine 原版内容才允许写入备份文件，避免 pnpm 写到一半的文件污染原版备份；
   - 退出零残留：所有 watcher、防抖 timer、轮询 timer 都在插件 dispose / 卸载时精确清理，`unref` + `persistent:false` 保证普通 Node 进程加载完补丁后自然退出（关闭窗口即退出，不留后台常驻）；
   - 配置开关：默认开启，可在 profile `cordis.patch.yml` 对应插件项 `config` 中设 `patchGuard: false` 关闭守卫（仍保留启动时打一次补丁）。
-  - **注意边界**：守卫保证的是**磁盘上的 `client.js` 文件**始终保持 `1.3.13` 补丁状态（下次刷新页面或重启 DSH 时读到的就是补丁版）；如果补丁是在 Chromium 已经加载了旧脚本之后才被外部覆盖又补回的，当前内存里已加载的旧页面不会热替换，刷新/重启一次窗口即可。
+  - **注意边界**：守卫保证的是**磁盘上的 `client.js` 文件**始终保持 `1.3.14` 补丁状态（下次刷新页面或重启 DSH 时读到的就是补丁版）；如果补丁是在 Chromium 已经加载了旧脚本之后才被外部覆盖又补回的，当前内存里已加载的旧页面不会热替换，刷新/重启一次窗口即可。
 
 ## 宿主 HTTP 接口（v1.3.9）
 
 只保留一个只读健康检查（同源 / 回环 trust fence）：
 
-- `GET /dsh-effort-gear/api/health` → `{ ok: true, version: "1.3.13", mode: "manual-only", auto: false, autoSupported: false, seam: "manual-only", patch: { guardEnabled: true, guardActive: true, lastRevision: "1.3.13", patchCount: 1, repairCount: 0, ... }, ... }`（`patch` 字段实时反映补丁守卫状态：`guardActive` 是否启用中、`lastRevision` 当前补丁修订号、`patchCount` 累计打补丁次数、`repairCount` 运行期自动补打修复次数）。
+- `GET /dsh-effort-gear/api/health` → `{ ok: true, version: "1.3.14", mode: "manual-only", auto: false, autoSupported: false, seam: "manual-only", patch: { guardEnabled: true, guardActive: true, lastRevision: "1.3.14", patchCount: 1, repairCount: 0, ... }, ... }`（`patch` 字段实时反映补丁守卫状态：`guardActive` 是否启用中、`lastRevision` 当前补丁修订号、`patchCount` 累计打补丁次数、`repairCount` 运行期自动补打修复次数）。
 - 旧版的 `/dsh-effort-gear/api/state` 与 `/dsh-effort-gear/api/set` **已移除**（请求返回 405），即使向 `/api/set` 传 `{"auto": true}` 也不会开启任何自动模式。
 - **老版本升级兜底**：如果从开着 Auto 的 v1.2.x 升级，若 profile 目录里残留 `.dsh-effort-gear/auto-state.json`，启动时**不会读取它**，而是直接改名归档为 `auto-state.retired-<时间戳>.json`（保留文件不删除，且永远无法恢复成自动开启）。包内也不再包含 `lib/auto.js`。
 
 ## 更新记录
 
+- **v1.3.14（2026-12-31）**：①**手型光标换新**：改用 Phosphor Icons（MIT）的 `hand-fill`（张开手）与 `hand-grabbing-fill`（握拳手）圆润曲线手型路径，白填充 `#ffffff`、单 `<path>`，去掉旧版手绘折线多边形与 `1.5px` 内部粗指缝线；②**描边改细**：外描边从 `2.2px` 降为 `stroke-width="9"`（32px 实宽约 `1.125px`），热点从 `(16, 12)` 移到掌心 `(16, 14)`；③**修复按住拖动不变握拳手的 CSS 优先级 bug**：原全局 `grabbing` 规则优先级 `(0,1,2)` 低于轨道 `grab` 规则的 `(0,3,1)`，补上 `html[data-dsh-effort-grabbing="1"] body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track *` 选择器（优先级 `(0,4,2)`），确保按住拖动时轨道与旋钮计算样式切实切为握拳手；④单测 **19/19** 通过（加严契约：断言 grabbing 与 grab 使用不同 path、grabbing 规则包含高优先级轨道选择器）。
 - **v1.3.13（2026-12-31）**：①**拖动收敛为指针指向档位 + 精确落档**：`dragDetentIndex` 以轨道可用行程 `trackWidth - 16` 和各档位中心的中点分界做最近邻档位映射，彻底移除早期“一托冲最右”与 v1.3.12 初版可能卡在某个档位的缺陷，同一按住动作可连续左右换档；每次落点都是 `posForIndex(k)` 精确档位坐标，绝不悬停缝隙；②**黑描边抓手光标**：悬停张开抓手、按住拖动握紧抓手（`data-dsh-effort-grabbing="1"` 联动 `html` 全局锁定），均为白填充 + 黑描边 SVG；③**自愈合补丁守卫**：新增运行期 `fs.watch` + 2 秒 `stat` 轮询守护 `dsh-claude-style/lib/client.js`，`pnpm install` 或外部覆盖冲掉补丁后自动补打，`/api/health` 新增 `patch` 状态字段；④`lib/patch.js` 写入/更新 pristine 备份前增加 `buildPatched` 原版锚点校验，防止半成品文件污染备份；⑤`PATCH_REV`、`DESG_UI_REV`、`PLUGIN_VERSION` 统一升至 `1.3.13`，单元测试 **19/19** 通过（新增指针跟随落点、光标样式、补丁守卫等契约测试）。
 - **v1.3.12 / v1.3.11 / v1.3.10（2026-12-31，迭代过程版本）**：围绕拖动交互与界面细节迭代（其中 v1.3.10 曾采用方向逐档吸附、v1.3.12 引入指针最近档映射），其拖动方向策略已在 v1.3.13 统一收敛定稿为“指针指到哪档滑到哪档、绝不停在档位中间”。
 - **v1.3.9（2026-12-31）**：**圆点条带与 Context Gear 同步从 5 行改为 6 行紧凑点阵**：点半径 `1.55px`（`Ø3.1px`）、行距 `4.0px`、条带高度保持 `30px` 不变，Canvas 继续 ≥2x 超采样；`PATCH_REV` 升至 `1.3.8`，单元测试 15/15 通过。
@@ -145,7 +161,7 @@
 1. 在插件市场安装 `xubbllanan-lab/dsh-effort-gear`（市场条目被维护者合并后即可搜索到；合并前可从本仓库 [Release](https://github.com/xubbllanan-lab/dsh-effort-gear/releases) 下载 `dsh-effort-gear-*.tgz`，在 DSH 插件页按本地包安装，或写入 profile `package.json` 依赖后执行 `pnpm install`）。
 2. 完全退出并重启 DSH。插件宿主启动时会在同 profile 找到 `<profile>\node_modules\dsh-claude-style\lib\client.js`：
    - 首次运行时把原版备份到 `<profile>\.dsh-effort-gear\dsh-claude-style-client.orig.js`，再写入圆点滑块补丁；
-   - 重复启动是幂等的，不会重复改文件；从旧版本升级或发现文件回到原版会自动从 pristine 备份重打当前 `1.3.13` 补丁；**v1.3.13 起运行期间补丁守卫持续开启**，宿主依赖同步（`pnpm install`）或外部进程覆盖 `client.js` 导致补丁被冲掉时，无需人工补打，守卫会自动恢复磁盘补丁文件。
+   - 重复启动是幂等的，不会重复改文件；从旧版本升级或发现文件回到原版会自动从 pristine 备份重打当前 `1.3.14` 补丁；**v1.3.13 起运行期间补丁守卫持续开启**，宿主依赖同步（`pnpm install`）或外部进程覆盖 `client.js` 导致补丁被冲掉时，无需人工补打，守卫会自动恢复磁盘补丁文件。
 3. 验证：把鼠标移到输入框右下角思考强度按钮（显示当前档位名，如 `Max`）→ 弹窗**立即弹出**，当前档位杠杆四周当场爆发火星；点击任意档位（含 `Off` / `Low`）：弹窗右上角**没有 Auto 胶囊**；杠杆先磁吸滑到新档，落定瞬间喷出对应档位颜色、速度分级的差速火星与回弹环，底栏触发器显示对应档位名；条带始终在杠杆左侧，小圆点从杠杆左沿（右端）持续向左流动，右密左疏、左端逐渐消失，档位越高流得越快。
 
 ### 方式 B：手动脚本（不用插件系统，或想单独测试）
@@ -182,41 +198,40 @@
 
 然后重启 DSH。**注意**：升级或重装 `dsh-claude-style` 会覆盖此补丁；用插件方式的话，v1.3.13 起由运行中的补丁守卫自动补打（若插件尚未加载则下次启动时自动重打），手动方式需要重新执行脚本。
 
-## 实测验证（v1.3.13，2026-12-31）
+## 实测验证（v1.3.14，2026-12-31）
 
-- **单元测试**：`node --test tests/strip.test.mjs tests/manual-only.test.mjs` **19/19 通过**（含补丁守卫与 pristine 备份保护、指针最近档映射 `dragDetentIndex` 源码契约、抓手/握紧 SVG 光标样式、纯手动模式与禁改请求接缝等测试）。Context Gear v0.2.21 同期 `node --test tests/*.test.mjs` **11/11 通过**。
-- **重启与依赖同步防回退实测（家庭主机 Windows 真机）**：
-  - 携带 `--remote-debugging-port=9225` 重启 DSH：宿主启动 15ms 内自动打入 `rev 1.3.13` 补丁并激活守卫（`guardActive=true`），连续监控 150 秒无任何回退；
-  - 外部模拟 `pnpm install` 用 pristine 原版覆盖 `client.js`：守卫 **136ms** 内自动检测并恢复为 `1.3.13` 补丁；连续 5 次外部覆盖测试均在约 **66ms** 内自动收敛回 `1.3.13`；
-  - 测试全程 pristine 原版备份 `dsh-claude-style-client.orig.js`（1,573,161 字节）保持零污染；再次退出并重启 DSH 后仍自动保持 Effort `1.3.13` / Context `0.2.21` 补丁状态。
-- **黑描边抓手光标 Windows 真光标层实测（不止看 CSS 字符串）**：
-  - 使用 Win32 `SendInput`（`MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE`）真实移动物理鼠标到轨道上方，调 `GetCursorInfo` 读取到的是**自定义 `HCURSOR`**（非系统箭头/系统手），热点坐标精确为 `(16, 12)`；
-  - 通过 `DrawIconEx` 把该实时 `HCURSOR` 画到画布上（见上方第 2 张实测图）：悬停轨道为**白手掌黑描边张开抓手**，按住拖动变为**黑描边握紧抓手**（对应 `data-dsh-effort-grabbing="1"` 生效，Context 对应 `data-dragging="true"`），松手恢复 `grab`。
-- **三条拖动规则实测（`dsh-claude-style@0.25.0`，`kimi-k3.2-flash` 6 档）**：
-  - 鼠标指到哪个档位，旋钮就滑到哪个档位：同一次按住不松手连续右移再左移，旋钮依次精确落到第 3 档（`translate: 132px`）→ 最右 Max（`220px`）→ 最左 Off（`0px`），全程跟手不卡第一档、不一托冲最右；
-  - 把指针停在相邻两个档位正中间的分界线坐标上，旋钮依然精确停在整数档位点（例如 Low `44px`，档位点序列为 `[0, 44, 88, 132, 176, 220]`），**绝不停在缝隙中间**；
-  - Context Gear v0.2.21 同窗口实测：按住不松手从 `300K` 拖到 `600K` 再到 `1M`，旋钮依次精确停在 `0px → 112px → 224px`（精确档位点 `[0, 112, 224]`），停在两档中点也精确落在 `112px`（600K）。
+- **单元测试**：`node --test tests/strip.test.mjs tests/manual-only.test.mjs` **19/19 通过**；姊妹插件 Context Gear `v0.2.22` 同期 `node --test tests/manual.test.mjs` **11/11 通过**。新增光标契约断言：张开手与握拳手 SVG `<path>` 必须不同（握拳手含 `M216,104v48`）、描边必须为 `stroke-width="9"`、不得残留 `2.2`/`1.5` 粗描边、grabbing CSS 规则必须包含高优先级轨道选择器。
+- **装机与重启自动打补丁实测（家庭主机 DESKTOP-A50L6OQ，Windows）**：
+  - 从 pristine 原版（1,573,161 字节，零污染校验通过）恢复 `client.js` 后重启 DSH，宿主启动时自动将最新补丁打入 `client.js`，实测 `client.js` 同时包含 `EFFORT_GEAR_PLUGIN_REV 1.3.14` 标记与修复后的高优先级 `grabbing` CSS 规则，DOM 注入样式 `data-rev="1.3.14"` 生效。
+- **光标规则浏览器计算样式（getComputedStyle）实测（直接跑在正式页面真实注入样式表上）**：
+  - **Effort**：未按住时 `.dsh-claude-effort-track` 与内部 `.dsh-claude-effort-knob` 的 `getComputedStyle(...).cursor` 均为张开手 SVG（解码含 `M216,64v90`、末尾 `16 14, grab`）；设置 `html[data-dsh-effort-grabbing="1"]` 模拟按住后，轨道与旋钮的 computed cursor **均切实变为握拳手 SVG**（解码含 `M216,104v48`、末尾 `16 14, grabbing`）；移除属性后恢复张开手。这直接验证了此前“被轨道 `!important` 规则压住、按住不变握拳手”的缺陷已消除。
+  - Win32 `GetCursorInfo` 真光标层实测：鼠标位于 Effort 轨道上方时系统光标为自定义 `HCURSOR`（`isStdArrow=False`，非系统默认箭头），`DrawIconEx` 原生尺寸绘制确认为白手掌、细黑边、掌心干净的开张手型。
+- **三条拖动规则实测（`dsh-claude-style@0.25.0`，`kimi-k3.2-flash` 6 档，轨道宽 236px，档位中心相对轨道左沿 `[8, 52, 96, 140, 184, 228]` px）**：
+  - 同一次按住不松手，依次连续正反向移动指针经过档位索引 `2 → 3 → 4 → 5 → 3 → 1 → 4`，旋钮中心实测相对位置依次为 `96 → 140 → 184 → 228 → 140 → 52 → 184` px，**7/7 次全部精确落在目标档位中心**（误差 < 1.5px，实测为 0 偏差），跨档连续跟随不卡档、不冲最右；
+  - 指针停在 Low（52px）与 Medium（96px）正中间缝隙 `rel=74px` 处，按住时旋钮已吸附在 `96px`，松手后旋钮精确停在 `96px`（Medium），底栏同步显示 `Medium`，**绝不停在两档中间**。
+- **Cursor 选择器与 Context Gear 交叉核对**：Context Gear v0.2.22 的 `.dscg-track` 在 `data-dragging="true"` 下 computed cursor 同样切为握拳手 path（修复了 v0.2.21 grabbing 规则误贴张开手 path 的问题）。
 
 ## 文件
 
 - `lib/index.js` — DSH 插件宿主入口：启动时定位同 profile 的 `dsh-claude-style` 并调用补丁器，随后启动自愈合补丁守卫（`fs.watch` + 2 秒轮询，dispose 全量清理）；归档老版残留的 `auto-state.json`；只注册只读的 `/dsh-effort-gear/api/health`（含 `patch` 守卫状态）。**不含任何 LLM 调用包装。**
-- `lib/patch.js` — 幂等补丁/备份/升级逻辑（无第三方依赖，`PATCH_REV = '1.3.13'`；含思考强度弹窗悬停计时器 `0ms/280ms` 调优锚点）。
+- `lib/patch.js` — 幂等补丁/备份/升级逻辑（无第三方依赖，`PATCH_REV = '1.3.14'`；含思考强度弹窗悬停计时器 `0ms/280ms` 调优锚点）。
 - `tests/manual-only.test.mjs` — 纯手动契约、接口移除、升级归档、双布局补丁与悬停计时器调优测试（9 项，含守卫与光标契约，不随安装包分发）。
 - `tests/strip.test.mjs` — 条带 `0% → 100%` 空间分布概率、固定阈值空间哈希占用、右→左流动与存活率逐渐消失模拟、档位速度阶梯、全档位差速火星规格、`clip-path` 裁切同步、标签居中与补丁修订号测试（10 项，含指针落点映射契约，不随安装包分发）。
 - `cordis.patch.yml` — DSH bundle 清单（`dsh.bundle.patch`）。
 - `effort-gear-ui.js` — 滑块 UI 可读源码（顶层 `function M1(e){` … `/* EFFORT_GEAR_V1_END */`；0.24.x 由补丁器重命名为 `z1` 并替换 `M1`/`Sl`/`k1`/`AS` 依赖名），纯手动交互、零 `fetch` / `XMLHttpRequest`。
 - `apply-effort-gear.mjs` — 手动补丁脚本（无第三方依赖，仅用 Node 内置模块）。
-- `screenshots/v1.3.13-live-*.png` — v1.3.13 本次全新实拍（Low / Medium / Max 三档拼图、Win32 真光标黑描边抓手实测图、Low/Medium/Max 三档弹窗与底栏同框高清裁剪图）；`v1.3.10-*` 及更早截图保留为历史归档未删除；`screenshots.json` — 详情页预览图声明（只列 v1.3.13 这 5 张新图）。
+- `screenshots/v1.3.14-live-*.png` — v1.3.14 本次全新图片（家庭电脑正式窗口 Low/Medium/Max 三档实拍拼图、内嵌手型光标展示图、Low/Medium/Max 三档弹窗 2 倍高清裁剪图）；`v1.3.13-live-*`、`v1.3.10-*` 等更早截图保留为历史归档未删除；`screenshots.json` — 详情页预览图声明（只列 v1.3.14 这 5 张新图）。
 - `LICENSE` — MIT。
 
 ## 兼容性说明
 
-- 已在 `dsh-claude-style@0.24.0` 与 `dsh-claude-style@0.25.0` 的 `lib/client.js` 上构建验证；v1.3.13 在 `0.25.0`（正式桌面 profile `kimi-k3.2-flash` 6 档）上实测通过。若皮肤版本布局没有思考强度弹窗悬停计时器锚点，补丁会跳过该项调优而其余照常生效。
+- 已在 `dsh-claude-style@0.24.0` 与 `dsh-claude-style@0.25.0` 的 `lib/client.js` 上构建验证；v1.3.14 在 `0.25.0`（家庭主机正式桌面 profile `kimi-k3.2-flash` 6 档）上实测通过。若皮肤版本布局没有思考强度弹窗悬停计时器锚点，补丁会跳过该项调优而其余照常生效。
 - 2026-12-30 的 0.24.0 里顶层已有 `function M1(e){` 思考档位解析器，因此补丁后的滑块组件必须命名为 `function z1(e){` 并改用原 `M1(raw)` 解析函数；脚本已处理。
 - 本工具只替换推理等级滑块 UI 与交互，并把思考强度弹窗自身的悬停计时器调为 `0ms 立即开 / 280ms 关`；底栏按钮、固定弹窗与 Esc/外部点击关闭、模型切换、Default 档、无档位模型等全部沿用 `dsh-claude-style` 原逻辑。
 
 ## 致谢
 
+- 手型光标路径来自 [Phosphor Icons](https://github.com/phosphor-icons/core)（`hand-fill` / `hand-grabbing-fill`），采用 **MIT License** 授权，内嵌分发符合其许可条款。
 - 落档火星规格、点阵遮罩与磁吸缓动行为来自同作者的 [Context Gear](https://github.com/xubbllanan-lab/dsh-context-gear)。
 - 宿主皮肤：`dsh-claude-style`（按其许可使用与本地补丁，不在本仓库分发其原始代码）。
 

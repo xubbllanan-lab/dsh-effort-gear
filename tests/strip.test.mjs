@@ -133,10 +133,10 @@ test('stripDotProb integrated over a strip matches target spatial density for si
   assert.ok(nearLeverOn / Math.max(1, nearLeverTotal) >= 0.95, `near-lever occupied rate should be ~1, got ${nearLeverOn / nearLeverTotal}`);
 });
 
-test('UI source draws crisp circles only, solid tier color, right->left survival belt clipped flush to lever, centered labels, rev 1.3.13', () => {
-  assert.equal(PATCH_REV, '1.3.13');
-  assert.ok(REV_MARK.includes('1.3.13'));
-  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.13'));
+test('UI source draws crisp circles only, solid tier color, right->left survival belt clipped flush to lever, centered labels, rev 1.3.14', () => {
+  assert.equal(PATCH_REV, '1.3.14');
+  assert.ok(REV_MARK.includes('1.3.14'));
+  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.14'));
   assert.ok(uiSource.includes('ROW_STEP = 4.0, CELL = 3.1, DOT_R = 1.55, ROWS = 6'), 'must use 6-row compact round-dot geometry');
   assert.ok(uiSource.includes('function dragDetentIndex(clientX, trackLeft, trackWidth, maxIdx)'), 'drag must map pointer position to exact detent index');
   assert.ok(!uiSource.includes('dragAnchorX +='), 'no residual-debt anchor stepping allowed');
@@ -366,11 +366,31 @@ test('drag handlers only glide to integer detent positions (never park between d
 });
 
 
-test('custom black-outlined grab/grabbing cursors are wired in v1.3.13 UI', () => {
+test('custom slim-outlined Phosphor grab/grabbing cursors are wired in v1.3.14 UI', () => {
   assert.equal(uiSource.includes('DESG_CURSOR_GRAB'), true);
   assert.equal(uiSource.includes('DESG_CURSOR_GRABBING'), true);
-  assert.ok(uiSource.includes('%23ffffff'), 'svg uses white fill');
-  assert.ok(uiSource.includes('%23000000'), 'svg uses black stroke');
   assert.equal(uiSource.includes('dsh-claude-effort-track *{cursor:'), true);
   assert.equal(uiSource.includes('clearGlobalGrabbingCursor'), true);
+  const grabLine = uiSource.split('\n').find(l => l.trim().startsWith('var DESG_CURSOR_GRAB = '));
+  const pressLine = uiSource.split('\n').find(l => l.trim().startsWith('var DESG_CURSOR_GRABBING = '));
+  const decodeCur = (line) => {
+    const expr = line.trim().replace(/^var DESG_CURSOR_[A-Z]+ = /, '').replace(/;$/, '');
+    const css = JSON.parse(expr);
+    const m = css.match(/url\("([^"]+)"\) (\d+) (\d+), (grabbing|grab)/);
+    assert.ok(m, 'cursor value format valid');
+    return { svg: decodeURIComponent(m[1].replace(/^data:image\/svg\+xml;charset=utf-8,/, '')), hx: Number(m[2]), hy: Number(m[3]), kind: m[4] };
+  };
+  for (const [line, kind] of [[grabLine, 'grab'], [pressLine, 'grabbing']]) {
+    const c = decodeCur(line);
+    assert.equal(c.kind, kind);
+    assert.ok(c.hx >= 10 && c.hx <= 20 && c.hy >= 10 && c.hy <= 20, 'hotspot sits inside palm');
+    assert.ok(c.svg.includes('fill="#ffffff"'), 'white palm fill');
+    assert.ok(c.svg.includes('stroke="#000000" stroke-width="9"'), 'slim 1.125px stroke (sw=9 on 256 viewBox)');
+    assert.ok(!c.svg.includes('stroke-width="2.2"') && !c.svg.includes('stroke-width="1.5"'), 'no thick outline or thick inner finger lines');
+    assert.ok((c.svg.match(/<path /g) || []).length === 1, 'single clean bezier hand path, no internal black clutter');
+  }
+  const g = decodeCur(grabLine), p = decodeCur(pressLine);
+  assert.notEqual(g.svg, p.svg, 'grabbing SVG path must differ from open-hand grab SVG');
+  assert.ok(p.svg.includes('M216,104v48'), 'grabbing uses closed fist path');
+  assert.ok(uiSource.includes('html[data-dsh-effort-grabbing="1"] body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track *{cursor:'), 'grabbing rule must outrank track grab selector');
 });

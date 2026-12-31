@@ -9,7 +9,7 @@
    no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
-  /* EFFORT_GEAR_PLUGIN_REV 1.3.13 */
+  /* EFFORT_GEAR_PLUGIN_REV 1.3.14 */
   var win = window;
   var doc = document;
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
@@ -28,10 +28,10 @@ function M1(e){
   }
 
   /* ---------- style injection ---------- */
-  var DESG_UI_REV = '1.3.13';
-  // Custom 32x32 SVG cursors with a thick black outline so the hand is clearly visible on light backgrounds.
-  var DESG_CURSOR_GRAB = "url(\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20d%3D%22M11.5%2014.5%20L10.4%208.4%20C10.1%206.6%2012.5%206.2%2012.9%207.9%20L13.5%2011.2%20L13.3%205.6%20C13.25%203.8%2015.65%203.8%2015.7%205.6%20L15.8%2010.8%20L16.2%205.2%20C16.3%203.5%2018.6%203.7%2018.5%205.4%20L18.3%2011.2%20L19.1%207.2%20C19.45%205.6%2021.65%206.05%2021.3%207.7%20L20.4%2014.8%20L22.3%2013.2%20C23.4%2012.25%2024.8%2013.65%2023.8%2014.7%20L20.6%2018.8%20C19.1%2020.9%2017.1%2022.3%2014.2%2022.3%20C11.1%2022.3%209.0%2020.4%208.6%2017.6%20L8.1%2013.8%20C7.9%2012.2%2010.1%2012.0%2010.5%2013.5%20Z%22%20fill%3D%22%23ffffff%22%20stroke%3D%22%23000000%22%20stroke-width%3D%222.2%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M13.5%2011.2%20L13.7%2014.2%20M15.8%2010.8%20L15.9%2014.0%20M18.3%2011.2%20L18.0%2014.2%22%20fill%3D%22none%22%20stroke%3D%22%23000000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E\") 16 12, grab";
-  var DESG_CURSOR_GRABBING = "url(\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20d%3D%22M10.2%2015.2%20C9.6%2013.5%209.8%2010.8%2011.2%209.8%20C12.0%208.5%2013.2%208.0%2014.6%208.0%20L18.8%208.2%20C20.6%208.3%2021.9%209.7%2022.1%2011.4%20L22.5%2016.5%20C22.3%2020.3%2019.7%2022.8%2015.5%2022.8%20C11.8%2022.8%208.6%2020.6%207.8%2017.5%20C7.3%2015.5%207.7%2013.2%208.8%2012.6%20C9.5%2012.2%2010.2%2012.7%2010.2%2013.6%20Z%22%20fill%3D%22%23ffffff%22%20stroke%3D%22%23000000%22%20stroke-width%3D%222.2%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M12.4%2011.5%20L12.6%2015.6%20M15.4%2011.2%20L15.5%2015.6%20M18.4%2011.4%20L18.4%2015.6%22%20fill%3D%22none%22%20stroke%3D%22%23000000%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E\") 16 12, grabbing";
+  var DESG_UI_REV = '1.3.14';
+  // Custom 32x32 SVG cursors (Phosphor Icons MIT hand paths, white fill, slim 1.125px black stroke).
+  var DESG_CURSOR_GRAB = "url(\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%20256%20256%22%3E%3Cpath%20d%3D%22M216%2C64v90.93c0%2C46.2-36.85%2C84.55-83%2C85.06A83.71%2C83.71%2C0%2C0%2C1%2C72.6%2C215.4C50.79%2C192.33%2C26.15%2C136%2C26.15%2C136a16%2C16%2C0%2C0%2C1%2C6.53-22.23c7.66-4%2C17.1-.84%2C21.4%2C6.62l21%2C36.44a6.09%2C6.09%2C0%2C0%2C0%2C6%2C3.09l.12%2C0A8.19%2C8.19%2C0%2C0%2C0%2C88%2C151.74V48a16%2C16%2C0%2C0%2C1%2C16.77-16c8.61.4%2C15.23%2C7.82%2C15.23%2C16.43V112a8%2C8%2C0%2C0%2C0%2C8.53%2C8%2C8.17%2C8.17%2C0%2C0%2C0%2C7.47-8.25V32a16%2C16%2C0%2C0%2C1%2C16.77-16c8.61.4%2C15.23%2C7.82%2C15.23%2C16.43V120a8%2C8%2C0%2C0%2C0%2C8.53%2C8%2C8.17%2C8.17%2C0%2C0%2C0%2C7.47-8.25V64.45c0-8.61%2C6.62-16%2C15.23-16.43A16%2C16%2C0%2C0%2C1%2C216%2C64Z%22%20fill%3D%22%23ffffff%22%20stroke%3D%22%23000000%22%20stroke-width%3D%229%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E\") 16 14, grab";
+  var DESG_CURSOR_GRABBING = "url(\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%20256%20256%22%3E%3Cpath%20d%3D%22M216%2C104v48a88%2C88%2C0%2C0%2C1-176%2C0V136a16%2C16%2C0%2C0%2C1%2C32%2C0v8a8%2C8%2C0%2C0%2C0%2C16%2C0V88a16%2C16%2C0%2C0%2C1%2C32%2C0v16a8%2C8%2C0%2C0%2C0%2C16%2C0V88a16%2C16%2C0%2C0%2C1%2C32%2C0v16a8%2C8%2C0%2C0%2C0%2C16%2C0%2C16%2C16%2C0%2C0%2C1%2C32%2C0Z%22%20fill%3D%22%23ffffff%22%20stroke%3D%22%23000000%22%20stroke-width%3D%229%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E\") 16 14, grabbing";
   function clearGlobalGrabbingCursor(){
     try { if (doc.documentElement) doc.documentElement.removeAttribute('data-dsh-effort-grabbing'); } catch (err) {}
   }
@@ -52,7 +52,7 @@ function M1(e){
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-ends{margin-top:0}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track{position:relative;height:34px;margin-top:2px;touch-action:none}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track,body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track *{cursor:' + DESG_CURSOR_GRAB + ' !important}',
-      'html[data-dsh-effort-grabbing="1"],html[data-dsh-effort-grabbing="1"] body,html[data-dsh-effort-grabbing="1"] body *{cursor:' + DESG_CURSOR_GRABBING + ' !important}',
+      'html[data-dsh-effort-grabbing="1"],html[data-dsh-effort-grabbing="1"] body,html[data-dsh-effort-grabbing="1"] body *,html[data-dsh-effort-grabbing="1"] body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track,html[data-dsh-effort-grabbing="1"] body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track *{cursor:' + DESG_CURSOR_GRABBING + ' !important}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track:before{top:50%;height:26px;margin-top:-13px;background:var(--dsw-alias-interactive-bg-hover, rgba(0,0,0,.08))}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-fill,body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-ticks{display:none!important}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-matrix{display:block!important;position:absolute;left:0;right:0;top:2px;height:30px;margin-top:0;border-radius:8px;overflow:hidden;background:transparent;pointer-events:none;z-index:1;clip-path:inset(0px 0px 0px 0px);will-change:clip-path}',
