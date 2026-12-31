@@ -9,7 +9,7 @@
    no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
-  /* EFFORT_GEAR_PLUGIN_REV 1.3.7 */
+  /* EFFORT_GEAR_PLUGIN_REV 1.3.8 */
   var doc = document;
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
   function clampN(v,a,b){ return v<a?a:v>b?b:v; }
@@ -759,12 +759,12 @@ function M1(e){
     if (!dragging || ev.pointerId !== pointerId) return;
     if (!dragMoved && Math.abs(ev.clientX - startClientX) >= 3) dragMoved = true;
     var raw = clampN(ev.clientX - trackLeft - 8, 0, spread());
-    var ti = nearestIndex(raw), snapped = snapPos(raw);
+    var ti = nearestIndex(raw);
     if (ti !== dragTarget){
       dragTarget = ti;
       applyTier(ti, false);
     }
-    setKnob(snapped);
+    setKnob(raw);
     previewHeader(dragTarget);
   }
   function finishDrag(ev, cancelled){
@@ -796,7 +796,7 @@ function M1(e){
     trackLeft = track.getBoundingClientRect().left;
     var raw = clampN(ev.clientX - trackLeft - 8, 0, spread());
     dragTarget = nearestIndex(raw);
-    setKnob(snapPos(raw));
+    setKnob(raw);
     previewHeader(dragTarget);
     applyTier(dragTarget, false);
     try { track.setPointerCapture(ev.pointerId); } catch (err) {}

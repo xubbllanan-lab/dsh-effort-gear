@@ -133,11 +133,12 @@ test('stripDotProb integrated over a strip matches target spatial density for si
   assert.ok(nearLeverOn / Math.max(1, nearLeverTotal) >= 0.95, `near-lever occupied rate should be ~1, got ${nearLeverOn / nearLeverTotal}`);
 });
 
-test('UI source draws crisp circles only, solid tier color, right->left survival belt clipped flush to lever, centered labels, rev 1.3.7', () => {
-  assert.equal(PATCH_REV, '1.3.7');
-  assert.ok(REV_MARK.includes('1.3.7'));
-  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.7'));
+test('UI source draws crisp circles only, solid tier color, right->left survival belt clipped flush to lever, centered labels, rev 1.3.8', () => {
+  assert.equal(PATCH_REV, '1.3.8');
+  assert.ok(REV_MARK.includes('1.3.8'));
+  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.8'));
   assert.ok(uiSource.includes('ROW_STEP = 4.0, CELL = 3.1, DOT_R = 1.55, ROWS = 6'), 'must use 6-row compact round-dot geometry');
+  assert.ok(uiSource.includes('setKnob(raw)'), 'dragging must follow the pointer 1:1 instead of applying snapPos warp mid-drag');
 
   const drawStart = uiSource.indexOf('function drawFrame(');
   const drawEnd = uiSource.indexOf('function spawnImpact', drawStart);
