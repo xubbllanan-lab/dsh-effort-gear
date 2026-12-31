@@ -133,10 +133,10 @@ test('stripDotProb integrated over a strip matches target spatial density for si
   assert.ok(nearLeverOn / Math.max(1, nearLeverTotal) >= 0.95, `near-lever occupied rate should be ~1, got ${nearLeverOn / nearLeverTotal}`);
 });
 
-test('UI source draws crisp circles only, solid tier color, per-dot blink with duty=p, continuous clip-path flush to lever, centered labels, rev 1.3.4', () => {
-  assert.equal(PATCH_REV, '1.3.4');
-  assert.ok(REV_MARK.includes('1.3.4'));
-  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.4'));
+test('UI source draws crisp circles only, solid tier color, right->left survival belt clipped flush to lever, centered labels, rev 1.3.5', () => {
+  assert.equal(PATCH_REV, '1.3.5');
+  assert.ok(REV_MARK.includes('1.3.5'));
+  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.5'));
 
   const drawStart = uiSource.indexOf('function drawFrame(');
   const drawEnd = uiSource.indexOf('function spawnImpact', drawStart);
@@ -146,15 +146,16 @@ test('UI source draws crisp circles only, solid tier color, per-dot blink with d
   assert.ok(drawSrc.includes('ctx.arc(dx0, dy0, DOT_R, 0, TAU)'), 'must draw arc() circles');
   assert.ok(!drawSrc.includes('ctx.fillRect('), 'must not draw fillRect squares');
   assert.ok(!drawSrc.includes('ctx.rect('), 'must not draw rect() squares');
-  assert.ok(drawSrc.includes('stripDotProb(bcx, firstCx, lastCx)'), 'must compute per-slot probability from position');
-  assert.ok(drawSrc.includes('lastCx = clipRight'), 'probability ramp must reach 100% right at clipRight (lever left edge)');
-  assert.ok(drawSrc.includes('stripCellOn(b.r, b.c, p)'), 'reduced-motion static occupancy must stay spatial-probability based');
-  assert.ok(drawSrc.includes('stripBlinkOn(b.r, b.c, blinkPhase, p)'), 'blinking dots must take their own probability p as pulse-width');
-  assert.ok(drawSrc.includes('reduced ? !stripCellOn(b.r, b.c, p) : !stripBlinkOn(b.r, b.c, blinkPhase, p)'), 'normal mode must use duty=p blink instead of fixed spatial mask');
-  assert.ok(drawSrc.includes('blinkPhase += clampN((now - blinkLast) / 1000, 0, 0.05) * blinkHz'), 'blink clock must accumulate tier Hz * dt for phase continuity');
-  assert.ok(drawSrc.includes('toSt.freq'), 'blink Hz must come from the active tier style');
+  assert.ok(drawSrc.includes('stripDotProb(bcx, firstCx, lastCx)'), 'must compute per-slot survival probability from position');
+  assert.ok(drawSrc.includes('lastCx = clipRight'), 'survival ramp must reach 100% right at clipRight (lever left edge)');
+  assert.ok(drawSrc.includes('startX + k*COL_STEP - scrollPx'), 'belt dot x must move left as scrollPx grows (right -> left)');
+  assert.ok(drawSrc.includes('stripCellOn(r, k, p)'), 'each moving dot keeps identity k and dies when p(x) falls below its fixed threshold');
+  assert.ok(drawSrc.includes('scrollPx += clampN((now - scrollLast) / 1000, 0, 0.05) * scrollSpeed'), 'belt clock must accumulate tier px/s * dt');
+  assert.ok(drawSrc.includes('toSt.speed'), 'belt speed must come from the active tier style');
   assert.ok(drawSrc.includes('if (reduced){'), 'reduced-motion branch present');
   assert.ok(!drawSrc.includes('globalAlpha = dots') && !drawSrc.includes('b.depth'), 'must not draw ghost-alpha depth shading');
+  assert.ok(!uiSource.includes('stripBlinkOn'), 'old in-place blink must be fully removed');
+  assert.ok(!uiSource.includes('blinkPhase') && !uiSource.includes('blinkLast'), 'old blink clock must be removed');
 
   // Continuous clip-path synced with knob translate (zero grey seam)
   const clipFn = extractFn(uiSource, 'syncStripClip');
@@ -177,87 +178,79 @@ test('UI source draws crisp circles only, solid tier color, per-dot blink with d
   assert.ok(!uiSource.includes('desg-auto'), 'Auto pill must not exist');
 });
 
-test('freqForTier: blink Hz rises strictly with tier and matches the ladder (1.0Hz lowest -> 8.4Hz top)', () => {
-  const freqForTier = new Function(
+test('stripSpeedForTier: belt speed rises strictly with tier (lowest 16px/s -> top 120px/s)', () => {
+  const stripSpeedForTier = new Function(
     'clampN',
-    extractFn(uiSource, 'freqForTier') + '; return freqForTier;'
+    extractFn(uiSource, 'stripSpeedForTier') + '; return stripSpeedForTier;'
   )((v, lo, hi) => Math.min(hi, Math.max(lo, v)));
-
   for (const n of [2, 3, 4, 5, 6, 7]) {
     let prev = -1;
     for (let i = 0; i < n; i++) {
-      const f = freqForTier(n, i);
-      assert.ok(f > prev, `n=${n} tier ${i} Hz=${f} must be strictly greater than previous ${prev}`);
-      prev = f;
+      const s = stripSpeedForTier(n, i);
+      assert.ok(s > prev, `n=${n} tier ${i} speed=${s} must be strictly greater than previous ${prev}`);
+      prev = s;
     }
-    assert.equal(freqForTier(n, 0), 1.0, `n=${n} lowest tier must be 1.0Hz`);
-    assert.ok(Math.abs(freqForTier(n, n - 1) - 8.4) < 1e-9, `n=${n} top tier must be 8.4Hz`);
+    assert.equal(stripSpeedForTier(n, 0), 16, `n=${n} lowest tier must be 16px/s`);
+    assert.ok(Math.abs(stripSpeedForTier(n, n - 1) - 120) < 1e-9, `n=${n} top tier must be 120px/s`);
   }
-  // 6-tier ladder numbers (rounded)
-  const six = [0, 1, 2, 3, 4, 5].map((i) => +freqForTier(6, i).toFixed(2));
-  assert.deepEqual(six, [1, 1.84, 3.15, 4.71, 6.48, 8.4]);
 });
 
-test('stripBlinkOn: blink duty equals generation probability p (0->100%), per-dot phase spread, frequency scales with tier Hz', () => {
-  const stripBlinkOn = new Function(extractFn(uiSource, 'stripBlinkOn') + '; return stripBlinkOn;')();
-  assert.ok(!/Math\.random|performance|Date\.now/.test(extractFn(uiSource, 'stripBlinkOn')), 'blink wave must be deterministic in cycle count');
+test('survival belt: dots move right->left from the lever, 100% alive at lever, dying by fixed threshold as p(x) falls to 0', () => {
+  const { stripDotProb, stripCellOn } = new Function(
+    'clampN',
+    extractFn(uiSource, 'stripDotProb') + '\n' + extractFn(uiSource, 'stripCellOn') + '; return { stripDotProb, stripCellOn };'
+  )((v, lo, hi) => Math.min(hi, Math.max(lo, v)));
 
-  // p boundary: 0% never lights, 100% always solid
-  for (let s = 0; s < 100; s++) {
-    assert.equal(stripBlinkOn(2, 7, s / 100, 0), false, 'p=0 must never light');
-    assert.equal(stripBlinkOn(2, 7, s / 100, 1), true, 'p=1 must always be lit');
-  }
-  // Intermediate p: on fraction over a whole cycle equals p
-  for (const p of [0.1, 0.2, 0.25, 0.5, 0.75, 0.9]) {
-    for (const [r, c] of [[0, 0], [2, 7], [4, 40]]) {
-      let on = 0;
-      const steps = 2000;
-      for (let s = 0; s < steps; s++) if (stripBlinkOn(r, c, s / steps, p)) on++;
-      assert.ok(Math.abs(on / steps - p) < 0.002, `cell (${r},${c}) p=${p}: duty ${on / steps} must equal p`);
-    }
+  const COL_STEP = 5.5, ROW_STEP = 5.0, ROWS = 5, startX = 1, startY = 4.5, cssW = 236;
+  const firstCx = startX + 1.5, clipRight = 236;
+  const beltX = (k, scrollPx) => startX + k * COL_STEP - scrollPx;
+
+  // Direction: fixed dot identity k moves strictly LEFT as scrollPx grows.
+  for (let s = 0; s <= 200; s += 20) {
+    assert.ok(Math.abs((beltX(50, s + 10) - beltX(50, s)) + 10) < 1e-9, 'increasing scrollPx must shift dots left');
   }
 
-  // Instantaneous (single-frame) spatial density must follow p: cells with blended phases ~ p at any cycle
-  const cycles = [0, 0.13, 0.37, 0.51, 0.79, 0.94];
-  for (const cyc of cycles) {
-    let on = 0, sumP = 0;
-    const COLS = 240;
-    for (let r = 0; r < 5; r++) for (let c = 0; c < COLS; c++) {
-      const p = (c + 0.5) / COLS;
-      sumP += p;
-      if (stripBlinkOn(r, c, cyc, p)) on++;
-    }
-    const N = 5 * COLS;
-    const meanP = sumP / N, meanOn = on / N;
-    assert.ok(Math.abs(meanOn - meanP) < 0.045, `cycle ${cyc}: single-frame mean density ${meanOn} should match mean p ${meanP}`);
-    // left-most column band (p<=0.05) nearly dark, right-most band (p>=0.95) nearly full
-    let leftOn = 0, rightOn = 0;
-    for (let r = 0; r < 5; r++) {
-      for (let c = 0; c < 12; c++) { if (stripBlinkOn(r, c, cyc, (c + 0.5) / COLS)) leftOn++; if (stripBlinkOn(r, COLS - 1 - c, cyc, (COLS - 1 - c + 0.5) / COLS)) rightOn++; }
-    }
-    assert.ok(leftOn <= 8, `cycle ${cyc}: left 5% band should be almost dark, got ${leftOn}/60`);
-    assert.ok(rightOn >= 52, `cycle ${cyc}: right 5% band should be almost full, got ${rightOn}/60`);
-  }
-
-  // Higher tier Hz => more on/off transitions per second: count transitions over 1s at each ladder Hz (p=0.5 cell)
-  const transitions = (hz) => {
-    let t = 0;
-    for (let r = 0; r < 5; r++) {
-      for (let c = 0; c < 10; c++) {
-        let prev = stripBlinkOn(r, c, 0, 0.5);
-        for (let s = 1; s < 1000; s++) {
-          const cur = stripBlinkOn(r, c, (s / 1000) * hz, 0.5);
-          if (cur !== prev) t++;
-          prev = cur;
-        }
+  // Sweep many scroll phases: surviving rate in each horizontal band must follow p(x) (0% left -> 100% lever).
+  const phases = [0, 7, 19, 33, 58, 91, 127, 166, 211, 263, 319, 401];
+  const bands = 8;
+  const bandAlive = new Array(bands).fill(0), bandTotal = new Array(bands).fill(0);
+  for (const scrollPx of phases) {
+    const kMin = Math.floor((scrollPx - startX - 2) / COL_STEP);
+    const kMax = Math.ceil((scrollPx + cssW + 2 - startX) / COL_STEP);
+    for (let r = 0; r < ROWS; r++) {
+      for (let k = kMin; k <= kMax; k++) {
+        const bx = beltX(k, scrollPx);
+        const bcx = bx + 1.5;
+        if (bcx - 1.9 >= clipRight || bcx + 1.9 <= 0) continue;
+        const p = stripDotProb(bcx, firstCx, clipRight);
+        const b = Math.min(bands - 1, Math.floor((bcx / clipRight) * bands));
+        bandTotal[b]++;
+        if (stripCellOn(r, k, p)) bandAlive[b]++;
       }
     }
-    return t / 50;
-  };
-  const t1 = transitions(1), t2 = transitions(3.15), t3 = transitions(8.4);
-  assert.ok(t1 < t2 && t2 < t3, `transitions/sec must grow with tier Hz: ${t1}, ${t2}, ${t3}`);
-  for (const [hz, t] of [[1, t1], [3.15, t2], [8.4, t3]]) {
-    assert.ok(Math.abs(t - 2 * hz) < 0.35, `Hz=${hz}: expected ~${2 * hz} transitions/s, got ${t}`);
+  }
+  for (let b = 0; b < bands; b++) {
+    const center = (b + 0.5) / bands;
+    const rate = bandAlive[b] / Math.max(1, bandTotal[b]);
+    assert.ok(Math.abs(rate - center) < 0.07, `band ${b} (p≈${center.toFixed(3)}): survival rate ${rate.toFixed(3)}`);
+  }
+  assert.ok(bandAlive[0] / Math.max(1, bandTotal[0]) <= 0.1, 'leftmost band near p=0 must be nearly empty');
+  assert.ok(bandAlive[bands - 1] / Math.max(1, bandTotal[bands - 1]) >= 0.88, 'rightmost band at lever must be ~94% full (mean p there ≈ 0.94)');
+
+  // Per-dot death is monotone along its leftward path: once p(x) drops below its fixed threshold T,
+  // it stays dead forever (the same identity k never resurrects while moving left).
+  for (const r of [0, 2, 4]) {
+    for (let k = 0; k < 300; k += 7) {
+      let wasAlive = true;
+      for (let step = 0; step <= 100; step++) {
+        const scrollPx = step * 2; // moves the dot left by 2px per step
+        const bcx = beltX(k, scrollPx) + 1.5;
+        const p = stripDotProb(bcx, firstCx, clipRight);
+        const alive = stripCellOn(r, k, p);
+        if (!wasAlive) assert.equal(alive, false, `dot (${r},${k}) resurrected after death`);
+        wasAlive = alive;
+      }
+    }
   }
 });
 

@@ -1,13 +1,15 @@
 /* EFFORT_GEAR_V2 :: replacement for dsh-claude-style's effort popover slider.
    Round-dot matrix (small circles, 5 rows) clipped continuously to the LEFT of the lever
-   via clip-path (zero grey gap next to the lever, atomic with knob translate),
-   spatial dot generation probability ramping 0% -> 100% from track left to the lever
-   (each cell's blink pulse-width equals its own probability p: p=0 never lights, p=1 always solid),
-   dots blink in place at the tier's blink Hz (higher tier = faster; solid tier color);
+   via clip-path (zero grey gap next to the lever, atomic with knob translate).
+   Dots spawn at the lever (right edge, 100% survival) and scroll continuously right -> left;
+   each dot carries a fixed survival threshold T = hash(row, beltColumn): it stays alive while
+   the local survival probability p(x) >= T and dies once the belt carries it far enough left.
+   p(x) ramps linearly 100% at the lever -> 0% at the strip's left end, so at every frame the
+   visible density is the same 0% -> 100% ramp; higher tier = faster belt; solid tier color;
    no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
-  /* EFFORT_GEAR_PLUGIN_REV 1.3.4 */
+  /* EFFORT_GEAR_PLUGIN_REV 1.3.5 */
   var doc = document;
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
   function clampN(v,a,b){ return v<a?a:v>b?b:v; }
@@ -118,10 +120,10 @@ function M1(e){
     }
     return out;
   }
-  // Blink frequency ladder (cycles/sec): lowest active tier slow -> top tier fastest (8.4Hz, same as Context Gear 1M).
-  function freqForTier(n, i){
+  // Dot belt speed ladder (px/s): lowest active tier slow -> top tier fast.
+  function stripSpeedForTier(n, i){
     var t = n <= 1 ? 0 : clampN(i/(n-1), 0, 1);
-    return 1.0 + 7.4 * Math.pow(t, 1.35);
+    return 16 + 104 * Math.pow(t, 1.35);
   }
   // Lever landing burst — EXACT Context Gear v0.2.12 IMPACT_BURST_SPEC anchors:
   // 300K (12 sparks, 10–20px, 13–52px/s) / 600K (32, 20–36, 24–92) / 1M (64, 34–52, 35–130),
@@ -165,7 +167,7 @@ function M1(e){
       for (var j=0; j<burst.colors.length; j++) bcols.push(mixC(burst.colors[j], [255,255,255], 0.16));
       burst = { count:burst.count, distMin:burst.distMin, distSpan:burst.distSpan, vMin:burst.vMin, vMax:burst.vMax, colors:bcols };
     }
-    return { lut:lut, color:accent, accent:accent, dark:dark, freq:freqForTier(n, idx), burst:burst };
+    return { lut:lut, color:accent, accent:accent, dark:dark, speed:stripSpeedForTier(n, idx), burst:burst };
   }
 
   /* ---------- round-dot matrix (5 rows, small crisp circles, strictly left of the lever) ---------- */
@@ -175,21 +177,24 @@ function M1(e){
   var cssW = 0, cssH = 0, lastDpr = 0, startX = 1.5, startY = 4.5, cols = 47, blocks = [];
   var curStyle = null, prevStyle = null, activeTier = 0, fadeStart = -1e9, lastDrawSig = '';
   var lastFrame = 0;
-  var blinkPhase = 0, blinkLast = 0;
+  var scrollPx = 0, scrollLast = 0;
   var raf = 0, running = false;
   var dotMask = null, dotMaskW = 0, dotMaskH = 0;
   var mqReduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   var reduced = !!(mqReduced && mqReduced.matches);
 
   // Pure strip math (unit-tested by extracting these exact function bodies from this file):
-  // Spatial dot occupancy probability at horizontal position x ramps linearly from 0 at leftCx to 1 at rightCx (lever left edge).
+  // Local survival probability at horizontal position x ramps linearly from 0 at leftCx to 1 at rightCx (lever left edge).
   function stripDotProb(x, leftCx, rightCx){
     var span = rightCx - leftCx;
     if (span <= 0) return x >= rightCx ? 1 : 0;
     return clampN((x - leftCx) / span, 0, 1);
   }
-  // Spatial occupancy (Context Gear manual-belt rule): fixed per-cell hash compared with p.
-  // Pure spatial: occupied with exact probability p in space (which cells exist never changes over time).
+  // Each dot owns a fixed survival threshold T = hash01(row, beltColumn) in [0,1).
+  // A dot at position x survives iff T < p(x): p=1 (at the lever) every dot survives = 100% spawn rate;
+  // as the dot scrolls left and p(x) drops, dots with T >= p(x) die off. At any instant the surviving
+  // fraction at position x is exactly p(x), giving the 0% (left) -> 100% (right) survival ramp.
+  // Pure spatial in dot identity: the result never flips while the dot keeps the same belt column.
   function stripCellOn(r, c, p){
     if (p <= 0) return false;
     if (p >= 1) return true;
@@ -197,23 +202,6 @@ function M1(e){
     x = Math.imul(x ^ (x >>> 13), 1274126177);
     x ^= x >>> 16;
     return ((x >>> 0) / 4294967296) < p;
-  }
-  // Per-dot blink state: pulse-width = spatial occupancy probability p at this dot's position.
-  // A dot at position x is ON whenever the wave at running cycle count `cyc` (cycles = accumulated
-  // tier blink Hz * dt, phase continuous across tier/frequency changes) falls inside p(x):
-  //   p=0 -> never on, p=0.3 -> on 30% of the cycle, p=1 -> always on.
-  // So at ANY instant the visible dots still follow the left->right 0%->100% generation-probability ramp,
-  // while each dot blinks at its tier's Hz (higher tier = faster).
-  function stripBlinkOn(r, c, cyc, p){
-    if (p <= 0) return false;
-    if (p >= 1) return true;
-    var x = (Math.imul(r + 1, 2654435761) + Math.imul(c + 1, 40503) + Math.imul(53, 2246822519)) | 0;
-    x = Math.imul(x ^ (x >>> 15), 2246822519);
-    x ^= x >>> 13;
-    var ph = (x >>> 0) / 4294967296;
-    var w = cyc + ph;
-    w -= Math.floor(w);
-    return w < p;
   }
   // Right edge of the visible strip (track-local px, identical to knob left edge; full track when native Default hides knob).
   function stripClipRight(knobX, cssW, isDefault){
@@ -287,14 +275,14 @@ function M1(e){
     var toSt = curStyle, fromSt = (fadeP < 1 && prevStyle) ? prevStyle : null;
     if (fadeP >= 1) prevStyle = null;
     var colCss = fromSt ? rgbS(mixC(fromSt.color, toSt.color, fadeP)) : rgbS(toSt.color);
-    // Blink clock: accumulate cycles from the active tier's Hz (freqForTier: 1.0Hz lowest -> 8.4Hz top).
-    // Reduced-motion: no blinking, every occupied dot stays solid and the static frame cache applies.
-    var blinkHz = toSt.freq || 1;
-    if (reduced){ blinkLast = 0; }
+    // Survival-belt clock: scroll from right (lever) to left at the active tier's px/s speed.
+    // Reduced-motion: belt is frozen (static spatial survival frame); no scrolling.
+    var scrollSpeed = toSt.speed || 16;
+    if (reduced){ scrollLast = 0; }
     else {
-      if (blinkLast > 0) blinkPhase += clampN((now - blinkLast) / 1000, 0, 0.05) * blinkHz;
-      blinkLast = now;
-      if (blinkPhase > 1e6) blinkPhase -= 1e6;
+      if (scrollLast > 0) scrollPx += clampN((now - scrollLast) / 1000, 0, 0.05) * scrollSpeed;
+      scrollLast = now;
+      if (scrollPx > 1e6) scrollPx -= 1e6;
     }
     if (reduced){
       var sig = String(k) + ':' + String(N) + '|' + cssW + 'x' + cssH + '|' + clipRight.toFixed(2) + '|' + colCss;
@@ -309,18 +297,26 @@ function M1(e){
     // Strip is clipped continuously by CSS clip-path right at clipRight (the lever's left edge).
     // Dots intersecting [0, clipRight) are drawn; clip-path cuts cleanly at clipRight underneath the opaque knob (zero grey seam).
     if (clipRight < 0.5) { ctx.globalAlpha = 1; return; }
-    // Spatial probability p ramps linearly from 0% at track-left first column center to 100% at the lever left edge (lastCx = clipRight).
+    // Survival probability p ramps linearly from 0% at track-left first column center to 100% at the lever left edge (lastCx = clipRight).
     var firstCx = startX + 1.5, lastCx = clipRight;
     var dots = [];
-    for (var bi=0; bi<blocks.length; bi++){
-      var b = blocks[bi];
-      var bcx = b.x + 1.5;
-      if (bcx - DOT_R >= clipRight) continue;
-      var p = stripDotProb(bcx, firstCx, lastCx);
-      // Reduced motion: static spatial occupancy at probability p (no blinking).
-      // Normal: blink with duty = p so the instantaneous 0%->100% density ramp is preserved at every frame.
-      if (reduced ? !stripCellOn(b.r, b.c, p) : !stripBlinkOn(b.r, b.c, blinkPhase, p)) continue;
-      dots.push(bcx, b.y + 1.5);
+    // Infinite belt grid anchored to matrix coordinates, scrolling left by scrollPx:
+    // dot x = startX + k*COL_STEP - scrollPx. New columns enter from the right, so dots are born at the
+    // lever edge at p=1 (100% survival) and then drift left while their survival probability drops to 0.
+    var kMin = Math.floor((scrollPx - startX - DOT_R) / COL_STEP);
+    var kMax = Math.ceil((scrollPx + cssW + DOT_R - startX) / COL_STEP);
+    for (var r=0; r<ROWS; r++){
+      var cy = startY + r*ROW_STEP + 1.5;
+      for (var k=kMin; k<=kMax; k++){
+        var bx = startX + k*COL_STEP - scrollPx;
+        var bcx = bx + 1.5;
+        if (bcx - DOT_R >= clipRight) continue;
+        if (bcx + DOT_R <= 0) continue;
+        var p = stripDotProb(bcx, firstCx, lastCx);
+        // Fixed per-dot survival threshold T=hash(row,k): alive while p(x) > T; dies as the belt carries it left.
+        if (!stripCellOn(r, k, p)) continue;
+        dots.push(bcx, cy);
+      }
     }
     var reach = DOT_R + 0.9, reach2 = reach * reach;
     ctx.globalAlpha = 1;
