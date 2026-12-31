@@ -1,7 +1,7 @@
 {
   "name": "dsh-effort-gear",
-  "version": "1.2.1",
-  "description": "Context Gear-style thinking effort slider for dsh-claude-style on DeepSeek Harness: round-dot strip left of the lever with 0%-to-100% dot probability ramp, Context Gear 300K/600K/1M impact sparks, magnetic glide, and optional Auto effort mode.",
+  "version": "1.3.0",
+  "description": "Manual-only Context Gear-style thinking effort slider for dsh-claude-style on DeepSeek Harness: round-dot strip left of the lever with 0%-to-100% dot probability ramp and Context Gear 300K/600K/1M impact sparks. Auto mode removed to protect prompt cache.",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",
@@ -26,7 +26,7 @@
     "deepseek-harness",
     "effort",
     "reasoning-effort",
-    "auto",
+    "manual",
     "ui"
   ],
   "repository": {
@@ -44,7 +44,7 @@
   },
   "scripts": {
     "apply": "node apply-effort-gear.mjs",
-    "test": "node --test tests/auto.test.mjs tests/strip.test.mjs",
-    "check": "node --check lib/index.js && node --check lib/auto.js && node --check lib/patch.js && node --check effort-gear-ui.js && node --check apply-effort-gear.mjs"
+    "test": "node --test tests/strip.test.mjs tests/manual-only.test.mjs",
+    "check": "node --check lib/index.js && node --check lib/patch.js && node --check effort-gear-ui.js && node --check apply-effort-gear.mjs"
   }
 }

@@ -4,7 +4,7 @@
    no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
-  /* EFFORT_GEAR_PLUGIN_REV 1.2.1 */
+  /* EFFORT_GEAR_PLUGIN_REV 1.3.0 */
   var doc = document;
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
   function clampN(v,a,b){ return v<a?a:v>b?b:v; }
@@ -31,18 +31,7 @@ function M1(e){
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-head{align-items:center}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-value{opacity:1!important;transform:none!important;filter:none!important;color:var(--desg-accent,#4d6bfe)!important;font-weight:500}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-value-preview{display:none!important}',
-      'body[data-dsh-claude-style] .dsh-effort-gear .desg-auto{margin-left:auto!important;flex:none;display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;border:1px solid var(--dsw-alias-border-l1,#e9e9e9);background:transparent;color:var(--dsw-alias-label-secondary,#70686a);font:inherit;font-size:11px;line-height:15px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease,border-color 120ms ease}',
-      'body[data-dsh-claude-style] .dsh-effort-gear .desg-auto[hidden]{display:none!important}',
-      'body[data-dsh-claude-style] .dsh-effort-gear .desg-auto:before{content:"";width:6px;height:6px;border-radius:50%;background:#94a3b8;flex:none}',
-      'body[data-dsh-claude-style] .dsh-effort-gear .desg-auto:hover{background:var(--dsh-claude-hover-bg,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#161616)}',
-      'body[data-dsh-claude-style] .dsh-effort-gear .desg-auto[aria-pressed=true]{color:#15803d;background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.45);font-weight:600}',
-      'body[data-dsh-claude-style] .dsh-effort-gear .desg-auto[aria-pressed=true]:before{background:#22c55e;box-shadow:0 0 6px rgba(34,197,94,.65)}',
-      'body[data-dsh-claude-style][data-ds-dark-theme] .dsh-effort-gear .desg-auto[aria-pressed=true]{color:#4ade80;background:rgba(34,197,94,.16);border-color:rgba(74,222,128,.42)}',
-      'body[data-dsh-claude-style] .dsh-effort-gear .desg-auto:not([hidden])+.dsh-claude-effort-default{margin-left:0!important}',
-      'body[data-dsh-claude-style] .dsh-effort-gear .desg-auto[hidden]+.dsh-claude-effort-default{margin-left:auto!important}',
-      'body[data-dsh-claude-style][data-desg-auto] .dsh-claude-effort-btn .dsh-claude-effort-btn-label{font-size:0!important;color:transparent!important}',
-      'body[data-dsh-claude-style][data-desg-auto] .dsh-claude-effort-btn .dsh-claude-effort-btn-label::after{content:"Auto";font-size:13px;font-weight:600;color:#15803d}',
-      'body[data-dsh-claude-style][data-ds-dark-theme][data-desg-auto] .dsh-claude-effort-btn .dsh-claude-effort-btn-label::after{color:#4ade80}',
+      'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-default{margin-left:auto!important}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-ends{margin-top:0}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track{position:relative;height:34px;margin-top:2px;cursor:pointer}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track:before{top:50%;height:26px;margin-top:-13px;background:var(--dsw-alias-interactive-bg-hover, rgba(0,0,0,.08))}',
@@ -83,16 +72,10 @@ function M1(e){
   var labelEl = ce('span', 'dsh-claude-effort-label');
   var valueEl = ce('span', 'dsh-claude-effort-value');
   var previewEl = ce('span', 'dsh-claude-effort-value-preview');
-  var autoBtn = ce('button', 'desg-auto');
-  autoBtn.type = 'button';
-  autoBtn.hidden = true;
-  autoBtn.textContent = 'Auto';
-  autoBtn.setAttribute('aria-pressed', 'false');
-  autoBtn.title = '开启 Auto：按提问复杂度自动选择思考强度（代码/数学/深入任务更高，短闲聊更低）';
   var defaultBtn = ce('button', 'dsh-claude-effort-default');
   defaultBtn.type = 'button';
   defaultBtn.hidden = true;
-  head.appendChild(labelEl); head.appendChild(valueEl); head.appendChild(previewEl); head.appendChild(autoBtn); head.appendChild(defaultBtn);
+  head.appendChild(labelEl); head.appendChild(valueEl); head.appendChild(previewEl); head.appendChild(defaultBtn);
 
   var ends = ce('div', 'dsh-claude-effort-ends');
   var fasterEl = ce('span', 'dsh-claude-effort-end');
@@ -552,86 +535,6 @@ function M1(e){
   var dragging = false, pointerId = null, startClientX = 0, dragMoved = false, dragTarget = -1, trackLeft = 0, knobX = 0;
   var glideRaf = 0, glide = null;
   var pendingIdx = -1, pendingDefault = false, pendingUntil = 0, pendingTimer = 0;
-  var autoOn = false, autoApi = false, autoLast = null, autoReady = false, autoFetchAt = 0, autoBusy = false, autoSeq = 0;
-  var AUTO_API = '/dsh-effort-gear/api';
-
-  function desgAutoActive(){ return !!(autoApi && autoOn); }
-  function desgAutoLabel(){
-    if (!desgAutoActive()) return '';
-    var last = autoLast;
-    if (last && last.effortName && last.provider && last.model && identity === (last.provider + '/' + last.model)){
-      return 'Auto · ' + last.effortName;
-    }
-    return 'Auto';
-  }
-  function desgRefreshAuto(force){
-    if (autoBusy) return;
-    var now = performance.now ? performance.now() : Date.now();
-    if (!force && now - autoFetchAt < 1200) return;
-    autoFetchAt = now;
-    var seq = autoSeq;
-    try {
-      fetch(AUTO_API + '/state', { method:'GET', credentials:'same-origin', cache:'no-store', headers:{ accept:'application/json' } })
-        .then(function(r){ if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
-        .then(function(data){
-          if (seq !== autoSeq) return;
-          if (!data || data.ok !== true) throw new Error('bad state');
-          autoApi = true; autoOn = data.auto === true; autoLast = data.lastChoice || null;
-          updateHeader(); updatePressed();
-        })
-        .catch(function(){
-          if (seq !== autoSeq) return;
-          autoApi = false; autoOn = false; autoLast = null;
-          updateHeader(); updatePressed();
-        });
-    } catch (err) {
-      if (seq !== autoSeq) return;
-      autoApi = false; autoOn = false; updateHeader(); updatePressed();
-    }
-  }
-  function desgPostAuto(next){
-    autoBusy = true;
-    var seq = ++autoSeq;
-    try {
-      fetch(AUTO_API + '/set', {
-        method:'POST', credentials:'same-origin', headers:{ 'content-type':'application/json', accept:'application/json' },
-        body:JSON.stringify({ auto:!!next })
-      })
-        .then(function(r){ if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
-        .then(function(data){
-          if (seq !== autoSeq) return;
-          autoBusy = false;
-          if (!data || data.ok !== true) throw new Error('bad state');
-          autoApi = true; autoOn = data.auto === true; autoLast = data.lastChoice || autoLast;
-          updateHeader(); updatePressed();
-        })
-        .catch(function(){
-          if (seq !== autoSeq) return;
-          autoBusy = false;
-          desgRefreshAuto(true);
-        });
-    } catch (err) {
-      if (seq !== autoSeq) return;
-      autoBusy = false;
-      desgRefreshAuto(true);
-    }
-  }
-  function desgExitAutoForManual(){
-    if (!autoOn) return;
-    autoOn = false; autoLast = null;
-    updateHeader(); updatePressed();
-    desgPostAuto(false);
-  }
-  function desgToggleAuto(){
-    if (!autoApi || disabled) return;
-    var next = !autoOn;
-    autoOn = next; if (next) autoLast = null;
-    updateHeader(); updatePressed();
-    desgPostAuto(next);
-  }
-  autoBtn.addEventListener('click', function(ev){
-    ev.preventDefault(); ev.stopPropagation(); desgToggleAuto();
-  });
   function clearPending(){
     pendingIdx = -1; pendingDefault = false; pendingUntil = 0;
     if (pendingTimer){ clearTimeout(pendingTimer); pendingTimer = 0; }
@@ -719,9 +622,8 @@ function M1(e){
     return Math.max(0, Math.min(E.length - 1, Math.round(x / span * (E.length - 1))));
   }
   function updatePressed(){
-    var manual = !desgAutoActive();
     for (var i=0; i<stepBtns.length; i++){
-      stepBtns[i].setAttribute('aria-pressed', (manual && !N && i === k) ? 'true' : 'false');
+      stepBtns[i].setAttribute('aria-pressed', (!N && i === k) ? 'true' : 'false');
     }
   }
   function layoutSteps(){
@@ -754,35 +656,21 @@ function M1(e){
     layoutSteps();
   }
   function updateHeader(){
-    var autoActive = desgAutoActive();
     labelEl.textContent = labels.label || '';
     fasterEl.textContent = labels.faster || '';
     smarterEl.textContent = labels.smarter || '';
     defaultBtn.textContent = labels.defaultLabel || 'Default';
     defaultBtn.hidden = !L;
-    defaultBtn.setAttribute('aria-pressed', (L && N && E.length > 0 && !autoActive) ? 'true' : 'false');
-    autoBtn.hidden = !autoApi;
-    autoBtn.disabled = disabled;
-    autoBtn.setAttribute('aria-pressed', autoActive ? 'true' : 'false');
-    autoBtn.title = autoActive
-      ? 'Auto 已开启：按当前提问自动选择思考强度；点击关闭，或点任意手动档位/拖动杠杆直接退出 Auto'
-      : '开启 Auto：按提问复杂度自动选择思考强度（代码/数学/深入任务更高，短闲聊更低）';
+    defaultBtn.setAttribute('aria-pressed', (L && N && E.length > 0) ? 'true' : 'false');
     var curText = null;
-    if (!dragging && (E.length > 0 || autoActive)){
-      var cur;
-      if (autoActive) cur = desgAutoLabel();
-      else cur = E.length === 0 ? (labels.none || '—') : (N ? (labels.defaultLabel || 'Default') : (E[k] ? (E[k].name || E[k].id) : (labels.none || '—')));
+    if (!dragging && E.length > 0){
+      var cur = E.length === 0 ? (labels.none || '—') : (N ? (labels.defaultLabel || 'Default') : (E[k] ? (E[k].name || E[k].id) : (labels.none || '—')));
       valueEl.textContent = cur;
       curText = cur;
     }
-    root.toggleAttribute('data-auto', autoActive);
-    try { doc.body.toggleAttribute('data-desg-auto', autoActive); } catch (err) {}
     try {
       var trig = doc.querySelector('.dsh-claude-effort-btn');
-      if (trig){
-        if (autoActive) trig.setAttribute('aria-label', '推理等级 Auto');
-        else if (curText) trig.setAttribute('aria-label', (labels.label || '推理等级') + ' ' + curText);
-      }
+      if (trig && curText) trig.setAttribute('aria-label', (labels.label || '推理等级') + ' ' + curText);
     } catch (err) {}
     root.toggleAttribute('data-default', !!(N && E.length > 0));
     root.toggleAttribute('data-empty', E.length === 0);
@@ -794,7 +682,7 @@ function M1(e){
       track.setAttribute('aria-valuemin', '0');
       track.setAttribute('aria-valuemax', String(E.length - 1));
       track.setAttribute('aria-valuenow', String(Math.max(0, k)));
-      track.setAttribute('aria-valuetext', autoActive ? desgAutoLabel() : (N ? (labels.defaultLabel || 'Default') : (E[k] ? (E[k].name || E[k].id) : '')));
+      track.setAttribute('aria-valuetext', N ? (labels.defaultLabel || 'Default') : (E[k] ? (E[k].name || E[k].id) : ''));
     } else {
       track.removeAttribute('aria-valuemin'); track.removeAttribute('aria-valuemax'); track.removeAttribute('aria-valuenow'); track.removeAttribute('aria-valuetext');
     }
@@ -804,27 +692,21 @@ function M1(e){
   }
   function pickStep(i, fromDrag){
     if (disabled || i < 0 || i >= E.length) return;
-    var wasAuto = autoOn;
-    if (wasAuto){ autoOn = false; autoLast = null; }
-    var changed = (i !== k) || N || wasAuto;
+    var changed = (i !== k) || N;
     k = i; N = false;
     root.removeAttribute('data-default');
     if (fromDrag) setKnob(posForIndex(k));
     else glideKnobTo(posForIndex(k), k, changed);
     if (changed) markPending(k, false);
-    if (wasAuto) desgPostAuto(false);
     updateHeader(); updatePressed(); applyTier(k, !fromDrag);
     if (changed) e.onPick(E[i].id);
   }
   function pickDefault(){
     if (disabled || !L) return;
-    var wasAuto = autoOn;
-    if (wasAuto){ autoOn = false; autoLast = null; }
-    if (N && !wasAuto) return;
+    if (N) return;
     N = true; k = -1;
     glideKnobTo(0, 0, false);
     markPending(0, true);
-    if (wasAuto) desgPostAuto(false);
     updateHeader(); updatePressed(); applyTier(0, false);
     e.onPick(undefined);
   }
@@ -872,7 +754,6 @@ function M1(e){
     if (ev.button !== undefined && ev.button !== 0) return;
     ev.preventDefault(); ev.stopPropagation();
     measure();
-    if (autoOn) desgExitAutoForManual();
     dragging = true; pointerId = ev.pointerId; startClientX = ev.clientX; dragMoved = false;
     root.setAttribute('data-dragging', '');
     trackLeft = track.getBoundingClientRect().left;
@@ -903,7 +784,7 @@ function M1(e){
   /* ---------- popover visibility ---------- */
   function syncOpen(){
     var open = !!(popEl && popEl.getAttribute('data-open') === 'true');
-    if (open){ measure(); startLoop(); desgRefreshAuto(false); }
+    if (open){ measure(); startLoop(); }
     else stopLoop();
   }
   function bindPop(){
@@ -970,7 +851,6 @@ function M1(e){
     applyTier(k < 0 ? 0 : k, !dragging && !firstRun);
     if (curStyle && curStyle.dark !== isDark()) applyTier(k < 0 ? 0 : k, true);
     bindPop();
-    if (!autoReady){ autoReady = true; desgRefreshAuto(true); }
     if (root.isConnected) { setTimeout(bindPop, 0); }
   }
 
@@ -982,13 +862,8 @@ function M1(e){
     doc.removeEventListener('pointerup', onPointerUp, true);
     doc.removeEventListener('pointercancel', onPointerCancel, true);
     track.removeEventListener('pointermove', onPointerMove);
-    try { doc.body.removeAttribute('data-desg-auto'); } catch (err) {}
     clearImpact();
   }
-
-  /* Fetch profile Auto state as soon as the control mounts, so the composer
-     trigger shows Auto without requiring the popover to be opened first. */
-  desgRefreshAuto(true);
 
   return {
     el: root,

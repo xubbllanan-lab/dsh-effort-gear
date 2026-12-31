@@ -99,7 +99,8 @@ test('strip canvas uses only round ctx.arc (no fillRect squares) and patch carri
   assert.ok(stripSection.includes('ctx.arc(dx0, dy0, DOT_R, 0, TAU)'), 'round arc drawing missing');
   assert.ok(!stripSection.includes('ctx.fillRect('), 'square fillRect found in strip drawing');
   assert.ok(stripSection.includes('stripDotProb(bcx, firstCx, lastCx)'), 'linear probability ramp not wired into drawFrame');
-  assert.equal(PATCH_REV, '1.2.1');
+  assert.equal(PATCH_REV, '1.3.0');
+  assert.equal(REV_MARK, 'EFFORT_GEAR_PLUGIN_REV 1.3.0');
 
   const pristine = 'function M1(e){return "orig-effort";}\nfunction jS(e){return "orig-next";}\n';
   const rawReplacement = uiSource;
