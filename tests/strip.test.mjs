@@ -133,12 +133,14 @@ test('stripDotProb integrated over a strip matches target spatial density for si
   assert.ok(nearLeverOn / Math.max(1, nearLeverTotal) >= 0.95, `near-lever occupied rate should be ~1, got ${nearLeverOn / nearLeverTotal}`);
 });
 
-test('UI source draws crisp circles only, solid tier color, right->left survival belt clipped flush to lever, centered labels, rev 1.3.10', () => {
-  assert.equal(PATCH_REV, '1.3.10');
-  assert.ok(REV_MARK.includes('1.3.10'));
-  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.10'));
+test('UI source draws crisp circles only, solid tier color, right->left survival belt clipped flush to lever, centered labels, rev 1.3.13', () => {
+  assert.equal(PATCH_REV, '1.3.13');
+  assert.ok(REV_MARK.includes('1.3.13'));
+  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.13'));
   assert.ok(uiSource.includes('ROW_STEP = 4.0, CELL = 3.1, DOT_R = 1.55, ROWS = 6'), 'must use 6-row compact round-dot geometry');
-  assert.ok(uiSource.includes('var DRAG_STEP_PX = 14;'), 'drag-to-step must use a fixed pointer step threshold');
+  assert.ok(uiSource.includes('function dragDetentIndex(clientX, trackLeft, trackWidth, maxIdx)'), 'drag must map pointer position to exact detent index');
+  assert.ok(!uiSource.includes('dragAnchorX +='), 'no residual-debt anchor stepping allowed');
+  assert.ok(!uiSource.includes('startClientX'), 'old unlatched startClientX state must be removed');
   assert.ok(uiSource.includes('glideKnobTo(posForIndex(next), next, true)'), 'each drag step must smoothly glide to the adjacent detent');
   assert.ok(!uiSource.includes('setKnob(snapPos(raw))'), 'knob must not follow the pointer continuously during drag');
 
@@ -161,7 +163,7 @@ test('UI source draws crisp circles only, solid tier color, right->left survival
   assert.ok(drawSrc.includes('var fadeE = fadeP * fadeP * (3 - 2 * fadeP)'), 'transition must use smoothstep easing');
   assert.ok(drawSrc.includes('toSt.speed'), 'belt speed must come from the active tier style');
   assert.ok(uiSource.includes('updateHeader(); updatePressed(); applyTier(k, false);'), 'clicking a tier step must animate, not instant-snap');
-  assert.ok(uiSource.includes('applyTier(k < 0 ? 0 : k, firstRun);'), 'host-synced tier changes must animate after first run, not instant-snap');
+  assert.ok(uiSource.includes('applyTier(dragging && dragTarget >= 0 ? dragTarget : (k < 0 ? 0 : k), firstRun);'), 'host-synced tier changes must animate after first run and respect drag target, not instant-snap');
   assert.ok(drawSrc.includes('if (reduced){'), 'reduced-motion branch present');
   assert.ok(!drawSrc.includes('globalAlpha = dots') && !drawSrc.includes('b.depth'), 'must not draw ghost-alpha depth shading');
   assert.ok(!uiSource.includes('stripBlinkOn'), 'old in-place blink must be fully removed');
@@ -292,4 +294,83 @@ test('burstSpecFor: every tier including the lowest lands with sparks, speed spr
   assert.ok(!uiSource.includes('function burstSpecFor(n, i){\n    if (i <= 0) return null;'));
   assert.ok(!uiSource.includes('if (tier <= 0 || reduced){ clearImpact(); return; }'));
   assert.ok(!uiSource.includes('if (reduced || tier <= 0) { clearImpact(); return; }'));
+});
+
+test('dragDetentIndex: mouse points to a detent -> returns THAT integer detent (bidirectional follow, no latch, no dead zone)', () => {
+  const fnSrc = extractFn(uiSource, 'dragDetentIndex');
+  const dragDetentIndex = new Function(fnSrc + '\nreturn dragDetentIndex;')();
+  const trackLeft = 963, trackW = 236, maxIdx = 3; // 4-detent model Off/Low/High/Max, span = 220
+  const span = trackW - 16;
+  const centerX = (i) => trackLeft + 8 + (i / maxIdx) * span;
+
+  // 1) Exact centers & +/- 1/3 detent spacing around each center map to that exact detent
+  const stepPx = span / maxIdx;
+  for (let i = 0; i <= maxIdx; i++) {
+    assert.equal(dragDetentIndex(centerX(i), trackLeft, trackW, maxIdx), i, 'detent ' + i + ' center');
+    assert.equal(dragDetentIndex(centerX(i) - stepPx / 3, trackLeft, trackW, maxIdx), i, 'detent ' + i + ' left third');
+    assert.equal(dragDetentIndex(centerX(i) + stepPx / 3, trackLeft, trackW, maxIdx), i, 'detent ' + i + ' right third');
+  }
+
+  // 2) Continuous scan: moving mouse right walks Low -> High -> Max step by step (never stuck at first detent, never overshoots to Max early);
+  //    moving mouse left walks back Max -> High -> Low; pointer position determines result purely (bidirectional, no hysteresis latch).
+  const forward = [];
+  let prev = 0;
+  for (let x = trackLeft - 20; x <= trackLeft + trackW + 20; x += 1) {
+    const idx = dragDetentIndex(x, trackLeft, trackW, maxIdx);
+    assert.ok(Number.isInteger(idx) && idx >= 0 && idx <= maxIdx, 'always integer detent');
+    assert.ok(idx >= prev && idx <= prev + 1, 'monotonic non-skipping walk as pointer sweeps 1px');
+    forward.push(idx);
+    prev = idx;
+  }
+  assert.equal(forward[0], 0);
+  assert.equal(forward[forward.length - 1], maxIdx);
+  for (let i = 0; i <= maxIdx; i++) {
+    assert.ok(forward.includes(i), 'every detent including middle ones is visited during sweep: ' + i);
+  }
+
+  // 3) User scenario: from Low center press, keep dragging right across two midpoints -> reaches adjacent detents in sequence (not stuck at first, not jumping 2 at once on small steps)
+  const xLow = centerX(1);
+  const seq = [];
+  for (let dx = 0; dx <= 150; dx += 5) {
+    const v = dragDetentIndex(xLow + dx, trackLeft, trackW, maxIdx);
+    if (seq[seq.length - 1] !== v) seq.push(v);
+  }
+  assert.deepEqual(seq, [1, 2, 3], 'smooth rightward drag follows Low -> High -> Max as pointer crosses each detent region');
+  // Move back left: follows back Max -> High -> Low
+  const backSeq = [];
+  for (let dx = 150; dx >= 0; dx -= 5) {
+    const v = dragDetentIndex(xLow + dx, trackLeft, trackW, maxIdx);
+    if (backSeq[backSeq.length - 1] !== v) backSeq.push(v);
+  }
+  assert.deepEqual(backSeq, [3, 2, 1], 'moving pointer back left follows back down without latch');
+
+  // 4) Small nudge within same detent region never runs away (no event-count accumulation like v1.3.10)
+  assert.equal(dragDetentIndex(xLow + 25, trackLeft, trackW, maxIdx), 1);
+  assert.equal(dragDetentIndex(xLow + 35, trackLeft, trackW, maxIdx), 1);
+  // 6-detent geometry check (span=220, n=6): centers 0,44,88,132,176,220 (relative to trackLeft+8)
+  for (let i = 0; i < 6; i++) {
+    const cx = trackLeft + 8 + i * 44;
+    assert.equal(dragDetentIndex(cx, trackLeft, trackW, 5), i, '6-detent center ' + i);
+  }
+});
+
+test('drag handlers only glide to integer detent positions (never park between detents, no lock-latch residue)', () => {
+  const moveStart = uiSource.indexOf('function onPointerMove(ev){');
+  const moveEnd = uiSource.indexOf('function onPointerUp(ev){', moveStart);
+  assert.ok(moveStart >= 0 && moveEnd > moveStart);
+  const moveBody = uiSource.slice(moveStart, moveEnd);
+  assert.ok(!moveBody.includes('setKnob('), 'onPointerMove must not setKnob to raw pointer pixel position');
+  assert.ok(moveBody.includes('glideKnobTo(posForIndex(next)'), 'onPointerMove glides to exact detent posForIndex(next)');
+  assert.ok(!uiSource.includes('dragStepTick') && !uiSource.includes('DRAG_REARM_PX') && !uiSource.includes('locked:'), 'old lock-latch removed');
+  assert.ok(uiSource.includes('knobX = g.targetX;'), 'glide completion assigns exact targetX (zero residual offset)');
+});
+
+
+test('custom black-outlined grab/grabbing cursors are wired in v1.3.13 UI', () => {
+  assert.equal(uiSource.includes('DESG_CURSOR_GRAB'), true);
+  assert.equal(uiSource.includes('DESG_CURSOR_GRABBING'), true);
+  assert.ok(uiSource.includes('%23ffffff'), 'svg uses white fill');
+  assert.ok(uiSource.includes('%23000000'), 'svg uses black stroke');
+  assert.equal(uiSource.includes('dsh-claude-effort-track *{cursor:'), true);
+  assert.equal(uiSource.includes('clearGlobalGrabbingCursor'), true);
 });

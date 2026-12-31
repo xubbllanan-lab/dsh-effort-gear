@@ -12,12 +12,12 @@ function makeTempDir(t) {
   return dir;
 }
 
-test('versions aligned at 1.3.10 and Auto source files are removed from repository', () => {
-  assert.equal(PLUGIN_VERSION, '1.3.10');
-  assert.equal(PATCH_REV, '1.3.10');
-  assert.equal(REV_MARK, 'EFFORT_GEAR_PLUGIN_REV 1.3.10');
+test('versions aligned at 1.3.13 and Auto source files are removed from repository', () => {
+  assert.equal(PLUGIN_VERSION, '1.3.13');
+  assert.equal(PATCH_REV, '1.3.13');
+  assert.equal(REV_MARK, 'EFFORT_GEAR_PLUGIN_REV 1.3.13');
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.3.10');
+  assert.equal(pkg.version, '1.3.13');
   assert.ok(!pkg.keywords.includes('auto'));
   assert.ok(!JSON.stringify(pkg.scripts).includes('auto.js'));
   assert.ok(!JSON.stringify(pkg.scripts).includes('auto.test'));
@@ -70,7 +70,7 @@ test('real apply() touches neither model service nor step events, retires legacy
     logger: () => ({ info() {}, warn() {}, error() {} }),
     webRuntime: { trustedHosts: [] },
     on(name) { onEvents.push(name); return () => {}; },
-    effect(fn) { effects.push(fn); },
+    effect(fn) { const cleanup = fn(); if (typeof cleanup === 'function') effects.push(cleanup); },
     inject(deps, cb) {
       assert.deepEqual(deps, ['webServer']);
       cb({
@@ -120,7 +120,7 @@ test('real apply() touches neither model service nor step events, retires legacy
   );
   assert.equal(statusCode, 200);
   assert.equal(payload.ok, true);
-  assert.equal(payload.version, '1.3.10');
+  assert.equal(payload.version, '1.3.13');
   assert.equal(payload.mode, 'manual-only');
   assert.equal(payload.auto, false);
   assert.equal(payload.autoSupported, false);
@@ -152,7 +152,7 @@ test('archiveLegacyAutoState is idempotent and non-destructive when state file i
   assert.equal(archiveLegacyAutoState(broken).archived, false, 'second run on already-retired path is a no-op');
 });
 
-test('patchClientFile upgrades rev 1.2.1 build from pristine backup and is idempotent on rev 1.3.10', (t) => {
+test('patchClientFile upgrades rev 1.2.1 build from pristine backup and is idempotent on rev 1.3.13', (t) => {
   const dir = makeTempDir(t);
   const target = path.join(dir, 'client.js');
   const backup = path.join(dir, 'orig.js');
@@ -161,14 +161,14 @@ test('patchClientFile upgrades rev 1.2.1 build from pristine backup and is idemp
   // 1st run patches from pristine
   const r1 = patchClientFile({ target, backup, replacementFile: path.resolve('effort-gear-ui.js') });
   assert.equal(r1.status, 'patched');
-  assert.equal(r1.revision, '1.3.10');
-  // Simulate a stale 1.2.1-style patched target without REV 1.3.10 mark
+  assert.equal(r1.revision, '1.3.13');
+  // Simulate a stale 1.2.1-style patched target without REV 1.3.13 mark
   const stale = fs.readFileSync(target, 'utf8').replace(/EFFORT_GEAR_PLUGIN_REV 1\.3\.\d+/g, 'EFFORT_GEAR_PLUGIN_REV 1.2.1');
   assert.ok(!stale.includes(REV_MARK));
   fs.writeFileSync(target, stale, 'utf8');
   const r2 = patchClientFile({ target, backup, replacementFile: path.resolve('effort-gear-ui.js') });
   assert.equal(r2.status, 'patched');
-  assert.equal(r2.revision, '1.3.10');
+  assert.equal(r2.revision, '1.3.13');
   assert.ok(fs.readFileSync(target, 'utf8').includes(REV_MARK));
   // 3rd run is idempotent
   const r3 = patchClientFile({ target, backup, replacementFile: path.resolve('effort-gear-ui.js') });
@@ -204,4 +204,36 @@ test('buildPatched tunes the effort popover hover timers: opens immediately (0ms
   assert.equal(p3.hoverTuned, false);
   // UI fires the lever burst when the popover transitions closed -> open
   assert.ok(ui.includes('if (!wasOpen && !reduced) fireLeverBurstNow(k < 0 ? 0 : k)'));
+});
+
+
+test('patch guard self-heals external overwrite and preserves pristine backup (v1.3.13)', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'effort-guard-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const fixture = 'function M1(e){return 2;} var pre=1; function jS(e){return 1;} function after(){return 3;}';
+  const target = path.join(dir, 'node_modules/dsh-claude-style/lib/client.js');
+  const backup = path.join(dir, '.dsh-effort-gear/dsh-claude-style-client.orig.js');
+  const stateFile = path.join(dir, 'auto-state.json');
+  const bootFile = path.join(dir, 'boot.json');
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, fixture, 'utf8');
+  const effects = [];
+  const ctx = { logger: () => ({ info() {}, warn() {} }), effect(fn) { const d = fn(); if (typeof d === 'function') effects.push(d); }, on() {} };
+  apply(ctx, { target, backup, stateFile, bootFile, profileDir: dir });
+  assert.equal(fs.readFileSync(target, 'utf8').includes(REV_MARK), true);
+  fs.writeFileSync(target, fixture, 'utf8');
+  await new Promise((r) => setTimeout(r, 700));
+  assert.equal(fs.readFileSync(target, 'utf8').includes(REV_MARK), true, 'guard restored REV_MARK after overwrite');
+  assert.equal(fs.readFileSync(backup, 'utf8'), fixture, 'pristine backup kept intact');
+  // Half-written pristine (missing end anchor) must not overwrite backup or corrupt target
+  fs.writeFileSync(target, 'function M1(e){return 2; // partial write', 'utf8');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(fs.readFileSync(backup, 'utf8'), fixture, 'pristine backup not polluted by half-write');
+  fs.writeFileSync(target, fixture, 'utf8');
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(fs.readFileSync(target, 'utf8').includes(REV_MARK), true, 'guard recovers after half-write finishes');
+  for (const dispose of effects) dispose();
+  fs.writeFileSync(target, fixture, 'utf8');
+  await new Promise((r) => setTimeout(r, 2300));
+  assert.equal(fs.readFileSync(target, 'utf8').includes(REV_MARK), false, 'disposed guard stops patching');
 });

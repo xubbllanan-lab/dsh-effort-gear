@@ -1,7 +1,7 @@
 {
   "name": "dsh-effort-gear",
-  "version": "1.3.10",
-  "description": "Manual-only Context Gear-style thinking effort slider for dsh-claude-style on DeepSeek Harness: round-dot strip clipped flush to the lever's left edge (zero grey gap) with right-to-left survival belt — dots spawn at the lever at 100% and die probabilistically as local survival falls to 0% at the left end, belt speed rises with the tier — plus hover-open popover and tier-scaled differential impact sparks.",
+  "version": "1.3.13",
+  "description": "Manual-only reasoning effort slider for dsh-claude-style on DeepSeek Harness: pointer-following nearest-detent drag with exact tier landing (never rests between detents), black-outlined grab/grabbing cursor, right-to-left survival round-dot strip, tier-scaled sparks, and a self-healing patch guard that auto-reapplies the client.js patch after dependency syncs or external overwrites.",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",
