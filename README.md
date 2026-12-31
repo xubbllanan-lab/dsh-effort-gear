@@ -1,41 +1,41 @@
 # Effort Gear（`dsh-effort-gear`）
 
-把 **dsh-claude-style** 皮肤里原有的「推理等级 / 思考强度」滑块，替换成与 **Context Gear** 同风格的圆点条带 UI：杠杆左侧 5 行小圆点，条带内小点空间分布概率从左往右线性 **0% → 100%**，每个出点的小圆点原地闪烁、**闪烁频率随档位升高而加快**（最低档 `1.0Hz` → 最高档 `8.4Hz`），条带紧贴杠杆左沿零灰缝，磁吸滑行、落档撞击火星与回弹涟漪。
+把 **dsh-claude-style** 皮肤里原有的「推理等级 / 思考强度」滑块，替换成与 **Context Gear** 同风格的圆点条带 UI：杠杆左侧 5 行小圆点，条带内小点空间分布概率从左往右线性 **0% → 100%**，每个小圆点原地闪烁，**亮灭占空比就等于它所在位置的生成概率**（0% 从不亮、中间概率按该比例亮、100% 常亮），**闪烁频率随档位升高而加快**（最低档 `1.0Hz` → 最高档 `8.4Hz`），条带紧贴杠杆左沿零灰缝，磁吸滑行、落档撞击火星与回弹涟漪。
 
-**从 v1.3.0 起，本插件为纯手动模式：Auto 思考强度功能已彻底移除。** 插件不再读取或改写任何 LLM 请求参数，不挂钩模型调用，不自动切换思考强度，目的是避免自动切档打穿提示词前缀缓存、造成重复计算与额外费用。**v1.3.1** 修复了杠杆前灰缝和 `Max` 标签偏心问题；**v1.3.2** 把小圆点改为随档位变频的闪烁（空间分布概率 0% → 100% 规则不变）。
+**从 v1.3.0 起，本插件为纯手动模式：Auto 思考强度功能已彻底移除。** 插件不再读取或改写任何 LLM 请求参数，不挂钩模型调用，不自动切换思考强度，目的是避免自动切档打穿提示词前缀缓存、造成重复计算与额外费用。**v1.3.1** 修复了杠杆前灰缝和 `Max` 标签偏心问题；**v1.3.3** 把小圆点改为随档位变频的闪烁，并且闪烁占空比 = 该位置的生成概率，所以任意一帧仍是从左往右 0% → 100% 的密度斜坡。
 
 > 这是一个 DSH 插件包（`dsh.bundle` 清单齐全），安装到 DSH profile 后会在启动时自动为同 profile 的 `dsh-claude-style` 皮肤打上补丁；不改 DSH 依赖，也不修改皮肤源码仓库。支持 `dsh-claude-style` **0.24.x** 与 **0.25.x**（Windows）。
 
-## 界面预览（v1.3.2 最新实拍）
+## 界面预览（v1.3.3 最新实拍）
 
-以下 **v1.3.2** 图片全部为真实窗口实拍，未拿旧版本截图充数（小点在闪烁中，截图只是其中一帧，所以某一瞬间有部分小点处于熄灭相位）：
+以下 **v1.3.3** 图片全部为真实窗口实拍，未拿旧版本截图充数（小点在闪烁中，截图是其中一帧；因为占空比=生成概率，这一帧依然保持左稀右密 0%→100%）：
 
 - 图 1–3 为本机正式 DSH 桌面窗口实拍（`dsh-claude-style@0.25.0`，真实模型 `kimi-k3.2-flash`，6 档 `Off / Low / Medium / High / Xhigh / Max`）；
 - 图 4 为隔离 DSH 实例中 7 档模型（`Off / Minimal / Low / Medium / High / Xhigh / Max`）的弹窗实拍，验证 7 档标签不重叠。
 
 **1. 三档条带对比（Low / High / Max）——弹窗右上角没有 Auto 按钮，条带只在杠杆左侧并紧贴杠杆左沿，空间分布概率 0% → 100%，档位越高小点闪得越快：**
 
-- 左端小点分布概率为 0%，越靠近杠杆越密，紧贴杠杆左沿处小点概率 100%。
-- 由固定空间哈希决定哪些格子会出点（位置固定不漂移），每个出点的小圆点在自己的位置上按档位频率亮/灭闪烁（占空比 50%）：`Off` 1.0Hz、`Low` 1.84Hz、`Medium` 3.15Hz、`High` 4.71Hz、`Xhigh` 6.48Hz、`Max` 8.4Hz（6 档模型实测）。
+- 左端小点分布概率为 0%（永不亮），越靠近杠杆越亮越常亮，紧贴杠杆左沿处小点概率 100%（常亮实心）。
+- 每颗小点在自己位置上按档位频率亮/灭，**亮灭占空比 = 该位置的生成概率 p**（`stripBlinkOn(r,c,cyc,p)`：`p=0` 从不亮、`p=0.3` 一个周期里亮 30%、`p=1` 恒亮），每颗点相位独立，所以任一帧的空间密度仍跟随 0% → 100% 斜坡。频率：`Off` 1.0Hz、`Low` 1.84Hz、`Medium` 3.15Hz、`High` 4.71Hz、`Xhigh` 6.48Hz、`Max` 8.4Hz（6 档模型）。
 - 条带全部是半径 `1.9px` 的小圆点；CSS `clip-path` 在杠杆左沿连续裁切，与杠杆 `translate` 同步写入，**杠杆前不留灰缝**；杠杆右侧是干净的灰色空槽，没有方块、左飞火箭或拖尾。
 
-![v1.3.2 Low / High / Max 三档实拍拼图](./screenshots/v1.3.2-live-three-tiers.png)
+![v1.3.3 Low / High / Max 三档实拍拼图](./screenshots/v1.3.3-live-three-tiers.png)
 
 **2. 正式窗口 High 档特写（2 倍裁剪，右上角只有默认按钮，无 Auto）：**
 
-![v1.3.2 正式窗口 High 档弹窗实拍](./screenshots/v1.3.2-live-High-popover.png)
+![v1.3.3 正式窗口 High 档弹窗实拍](./screenshots/v1.3.3-live-High-popover.png)
 
 **3. 正式窗口弹窗 + 底栏同框实拍（思考强度显示手动档位 `Max`，旁边绿色的 `Auto •` 是 Context Gear 自己的按钮，注意区分）：**
 
-![v1.3.2 正式窗口弹窗与底栏同框实拍](./screenshots/v1.3.2-live-bottom-ui.png)
+![v1.3.3 正式窗口弹窗与底栏同框实拍](./screenshots/v1.3.3-live-bottom-ui.png)
 
 纯底栏按钮特写（`kimi-k3.2-flash` + 手动 `Max` + Context Gear `Auto •`）：
 
-![v1.3.2 正式窗口纯底栏按钮特写](./screenshots/v1.3.2-live-bottom-bar.png)
+![v1.3.3 正式窗口纯底栏按钮特写](./screenshots/v1.3.3-live-bottom-bar.png)
 
 **4. 7 档模型弹窗实拍（`Off / Minimal / Low / Medium / High / Xhigh / Max`，无重叠、无 Auto）：**
 
-![v1.3.2 七档模型弹窗实拍](./screenshots/v1.3.2-seven-levels-popover.png)
+![v1.3.3 七档模型弹窗实拍](./screenshots/v1.3.3-seven-levels-popover.png)
 
 > **别认错按钮**：如果你开启 Context Gear 的 Auto，底栏会在「上下文长度」（如 `1M`）旁边显示 Context Gear 自己的绿色 `Auto •` 按钮。那是 Context Gear 的上下文窗口自动调节开关，**不是思考强度的 Auto**。Effort Gear 弹窗内已经没有任何 Auto 按钮，底栏思考强度位置只显示具体手动档位（如 `High`、`Max`）。
 
@@ -80,29 +80,31 @@
 
 ## 功能
 
-- **纯手动思考强度（v1.3.0 起，沿用至 v1.3.2）**：只渲染与替换滑块 UI；选档调用皮肤原生 `onPick`，最终走 DSH 原生 `session/selectModel`，插件不改写任何请求、不发任何前端网络请求。
+- **纯手动思考强度（v1.3.0 起，沿用至 v1.3.3）**：只渲染与替换滑块 UI；选档调用皮肤原生 `onPick`，最终走 DSH 原生 `session/selectModel`，插件不改写任何请求、不发任何前端网络请求。
 - **任意档位数全部渲染**：档位从模型 `reasoning.efforts` 实时读取，不写死 4 档；Kimi `kimi-k3.2-flash` 6 档（`Off/Low/Medium/High/Xhigh/Max`）、7 档含 `Minimal` 模型均可点、标签不重叠。轨道下方保留可点击档位标签，也支持拖拽轨道与键盘 `←/→/Home/End`。
-- **条带只在杠杆左边，空间分布概率 0% → 100%，小点随档位变频闪烁，紧贴杠杆零灰缝**：5 行小圆点（半径 `1.9px`、列距 `5.5px`、行距 `5.0px`，Canvas ≥2x 超采样）从轨道左端铺到杠杆左沿。横坐标 `x` 处的小点占用概率 `p = stripDotProb(x, leftCx, clipRight)` 从左往右线性 `0% → 100%`（轨道左端首列格心处为 `0%`，杠杆左沿 `clipRight` 处为 `100%`），由固定空间哈希决定哪些格子出点（位置固定不漂移）；**v1.3.2 起每个出点的小圆点原地按档位频率亮/灭闪烁**（`stripBlinkOn`：每点独立相位的 50% 占空比方波，频率取 `freqForTier(n, i) = 1.0 + 7.4 × (i/(n−1))^1.35` Hz，最低档 1.0Hz、最高档 8.4Hz，闪烁相位按 `Hz × dt` 累积所以切档变频时相位连续不跳闪），纯色绘制、恒 `alpha=1`（切档时 220ms 颜色平滑过渡）。条带右边界通过 CSS `clip-path: inset(0 <rightInset>px 0 0)` 在杠杆左沿连续裁切，并与杠杆 `knob.style.translate` 在同一函数里用同一个 `knobX` 同时写入——静止和滑行途中都不留灰缝、不越过杠杆，杠杆右侧始终是干净的灰色空槽。`Off` 档为空，`Default` 档沿用原皮肤逻辑（此时杠杆隐藏，条带铺满轨道）。
+- **条带只在杠杆左边，空间分布概率 0% → 100%，小点随档位变频闪烁且占空比=生成概率，紧贴杠杆零灰缝**：5 行小圆点（半径 `1.9px`、列距 `5.5px`、行距 `5.0px`，Canvas ≥2x 超采样）从轨道左端铺到杠杆左沿。横坐标 `x` 处的小点生成概率 `p = stripDotProb(x, leftCx, clipRight)` 从左往右线性 `0% → 100%`（轨道左端首列格心处为 `0%`，杠杆左沿 `clipRight` 处为 `100%`）；**v1.3.3 起每颗小圆点原地按档位频率闪烁，亮灭占空比直接等于该位置的 `p`**（`stripBlinkOn(r, c, cyc, p)`：每点独立相位，`p=0` 从不亮、`p=0.3` 一个周期亮 30%、`p=1` 常亮实心；频率取 `freqForTier(n, i) = 1.0 + 7.4 × (i/(n−1))^1.35` Hz，最低档 1.0Hz、最高档 8.4Hz；闪烁周期按 `Hz × dt` 累积所以切档变频时相位连续不跳闪），因此**任意一帧的可见密度都跟随 0% → 100% 斜坡**，不再像 v1.3.2 那样统一 50% 亮灭把密度打成 0.5p。`prefers-reduced-motion` 下不闪烁，按固定空间哈希 `stripCellOn(r,c,p)` 静态显示（同样是 0% → 100% 概率）。纯色绘制、恒 `alpha=1`（切档时 220ms 颜色平滑过渡）。条带右边界通过 CSS `clip-path: inset(0 <rightInset>px 0 0)` 在杠杆左沿连续裁切，并与杠杆 `knob.style.translate` 在同一函数里用同一个 `knobX` 同时写入——静止和滑行途中都不留灰缝、不越过杠杆，杠杆右侧始终是干净的灰色空槽。`Off` 档为空，`Default` 档沿用原皮肤逻辑（此时杠杆隐藏，条带铺满轨道）。
 - **没有左飞火箭 / 方块 / 拖尾**：旧版 V1 的飞行物、方块点、尾焰与残留全部删除；小圆点实色与档位高亮色一致（墨绿→青蓝→深蓝随档位渐变，暗色主题自动提亮），不再有深浅不一或半透明鬼影。
 - **落档火星与 Context Gear 逐项对齐**：
   - 采用 Context Gear 三档 `IMPACT_BURST_SPEC` 锚点：**300K**（12 颗、10–20px、13–52px/s、绿色系）、**600K**（32 颗、20–36px、24–92px/s、青色系）、**1M**（64 颗、34–52px、35–130px/s、蓝色系）及各自 4 色 palette；当前档按活跃档数线性映射到锚点（Low=300K、High=600K、Max=1M，中间档插值；暗色向白提亮 16%）。
   - 火星是半径 `1.7px` 的小圆点，零重力直线、360° 分层方向、出生在杠杆轮廓 `tEdge = min(tX,tY) + 0..3px`，距离/速度各自打乱，`life = dist / speed`。
   - 层级与遮罩同 Context Gear：点阵 `z-index:1`、火星 canvas `z-index:0`、杠杆与档位标签 `z-index:2`；火星中心 3×3 邻域命中可见圆点遮罩即不绘制，不会盖在圆点与文字上。
   - 滑行：rAF 凸缓动 `0.28p + 0.72p²`，时长 `clamp(140 + dist*0.5, 150, 255)ms`；落定瞬间触发落档三件套——杠杆 WAAPI 回弹抖动（370ms）、3 层回弹涟漪环、火星喷发；`Off` / Default 不喷火星。
-  - 尊重 `prefers-reduced-motion`：在减少动态效果偏好下关闭小点闪烁（所有出点保持常亮实心）、火星喷发与杠杆回弹位移动效。
+  - 尊重 `prefers-reduced-motion`：在减少动态效果偏好下关闭小点闪烁（改用固定空间哈希 `stripCellOn(r,c,p)` 静态显示，同样是 0% → 100% 生成概率）、火星喷发与杠杆回弹位移动效。
 - **修复点击被旧状态取消**：dsh-claude-style 切换档位后外部状态会先回流一条旧档位，800ms 短保护窗忽略旧值回流，保证点击完整滑行并触发火星。
 
-## 宿主 HTTP 接口（v1.3.2）
+## 宿主 HTTP 接口（v1.3.3）
 
 只保留一个只读健康检查（同源 / 回环 trust fence）：
 
-- `GET /dsh-effort-gear/api/health` → `{ ok: true, version: "1.3.2", mode: "manual-only", auto: false, autoSupported: false, seam: "manual-only", ... }`
+- `GET /dsh-effort-gear/api/health` → `{ ok: true, version: "1.3.3", mode: "manual-only", auto: false, autoSupported: false, seam: "manual-only", ... }`
 - 旧版的 `/dsh-effort-gear/api/state` 与 `/dsh-effort-gear/api/set` **已移除**（请求返回 405），即使向 `/api/set` 传 `{"auto": true}` 也不会开启任何自动模式。
 - **老版本升级兜底**：如果从开着 Auto 的 v1.2.x 升级，若 profile 目录里残留 `.dsh-effort-gear/auto-state.json`，启动时**不会读取它**，而是直接改名归档为 `auto-state.retired-<时间戳>.json`（保留文件不删除，且永远无法恢复成自动开启）。包内也不再包含 `lib/auto.js`。
 
 ## 更新记录
 
-- **v1.3.2（2026-12-31）**：**小圆点改为闪烁，且档位越高闪得越快**：①空间占用概率规则完全不变（左端 0% → 杠杆左沿 100%，固定空间哈希决定哪些格出点，位置不漂移）；②每个出点小圆点原地亮/灭闪烁（`stripBlinkOn`，每点独立相位的 50% 占空比方波），闪烁频率按档位从 `1.0Hz`（`Off`）逐档升到 `8.4Hz`（最高档），6 档 `kimi-k3.2-flash` 为 `Low 1.84 / Medium 3.15 / High 4.71 / Xhigh 6.48 / Max 8.4 Hz`（正式窗口实测 `1.81 / 3.16 / 4.69 / 6.45 / 8.35 Hz`）；③闪烁时钟按 `Hz × dt` 累积周期，切档变频时相位连续不跳闪；④`prefers-reduced-motion` 下不闪烁、保持常亮实心。`PATCH_REV` 升至 `1.3.2`（旧 `1.2.x` / `1.3.x` 补丁启动时自动从原版备份重打为 `1.3.2`）；单元测试增至 13 项（新增 `freqForTier` 频率阶梯严格递增、`stripBlinkOn` 占空比/相位分散/按档位实测跳变频率两项）。
+- **v1.3.3（2026-12-31）**：**修正闪烁语义：亮灭占空比 = 该位置的生成概率 p（0%→100%）**。v1.3.2 给所有出点统一 50% 亮灭，任一瞬间密度变成 0.5p，左侧低概率区会随机冒出点、梯度被打乱；v1.3.3 把 `stripBlinkOn(r,c,cyc,p)` 改为按 `cyc*p` 的脉冲宽度闪烁：`p=0` 永不亮、`p=0.3` 亮 30% 周期、`p=1` 常亮，每点相位独立，所以**任意一帧**的可见密度都是 0→100% 斜坡（隔离实例 10 分箱时间平均占用率 `0.03/0.13/0.24/0.34/0.44/0.54/0.64/0.75/0.85/0.95`，线性拟合 `R²=0.999`–`1.000`）；频率阶梯不变（1.0→8.4Hz，档位越高越快），`prefers-reduced-motion` 下改用固定空间哈希静态显示。`PATCH_REV` 升至 `1.3.3`（旧 `1.2.x`/`1.3.x` 补丁启动时自动从原版备份重打为 `1.3.3`）；单元测试 13/13 通过（`stripBlinkOn` 改为校验占空比=p、p=0 永不亮、p=1 常亮、单帧空间密度贴合 p）。
+
+- **v1.3.2（2026-12-31）**：**小圆点改为闪烁，且档位越高闪得越快**：①空间占用概率规则不变（左端 0% → 杠杆左沿 100%，固定空间哈希决定哪些格出点）；②每个出点小圆点原地亮/灭闪烁（`stripBlinkOn`，每点独立相位的 50% 占空比方波），闪烁频率按档位从 `1.0Hz`（`Off`）逐档升到 `8.4Hz`（最高档），6 档 `kimi-k3.2-flash` 为 `Low 1.84 / Medium 3.15 / High 4.71 / Xhigh 6.48 / Max 8.4 Hz`；③闪烁时钟按 `Hz × dt` 累积周期，切档变频时相位连续；④`prefers-reduced-motion` 下不闪烁保持实心。**注：50% 占空比会让瞬时密度变成 0.5p，已于 v1.3.3 改为占空比=p。**
 
 - **v1.3.1（2026-12-31）**：**修复条带“露灰地/闪烁坑洞”、杠杆前灰缝与档位标签偏心**：①小点改为 Context Gear 同款空间哈希占用（固定格位、空间分布概率从左往右 0%→100%、不随时间闪灭）并恒 `alpha=1` 纯色绘制，消除 v1.2.1–v1.3.0 时间占空比闪烁造成的随机黑洞与深浅斑块；②条带改用 CSS `clip-path` 在杠杆左沿连续裁切（与杠杆 `translate` 同函数同步写入），消除旧版按整列跳过留下的约 6.6px 灰缝与滑行整列跳变；③所有档位标签统一以杠杆档位中心居中（修复 `Max` 右对齐导致中心偏左约 4.2px 的问题），6/7 档标签中心偏移实测 0、两两 0 重叠。`PATCH_REV` 升至 `1.3.1`（旧 `1.2.x` / `1.3.0` 补丁启动时自动从原版备份重打为 `1.3.1`）；修正文档中 Context Gear Auto 参数描述不准确之处。
 
@@ -119,7 +121,7 @@
 1. 在插件市场安装 `xubbllanan-lab/dsh-effort-gear`（市场条目被维护者合并后即可搜索到；合并前可从本仓库 [Release](https://github.com/xubbllanan-lab/dsh-effort-gear/releases) 下载 `dsh-effort-gear-*.tgz`，在 DSH 插件页按本地包安装，或写入 profile `package.json` 依赖后执行 `pnpm install`）。
 2. 完全退出并重启 DSH。插件宿主启动时会在同 profile 找到 `<profile>\node_modules\dsh-claude-style\lib\client.js`：
    - 首次运行时把原版备份到 `<profile>\.dsh-effort-gear\dsh-claude-style-client.orig.js`，再写入圆点滑块补丁；
-   - 重复启动是幂等的，不会重复改文件；如果 `dsh-claude-style` 升级后文件回到原版，下次启动会自动重新打补丁；从 v1.2.x / v1.3.0 / v1.3.1 升级会自动从原版备份重打 `1.3.2` 补丁。
+   - 重复启动是幂等的，不会重复改文件；如果 `dsh-claude-style` 升级后文件回到原版，下次启动会自动重新打补丁；从 v1.2.x / v1.3.0 / v1.3.1 / v1.3.2 升级会自动从原版备份重打 `1.3.3` 补丁。
 3. 验证：把鼠标移到输入框右下角思考强度按钮（显示当前档位名，如 `Max`）→ 点击任意档位：弹窗右上角**没有 Auto 胶囊**；点击 `Low` / `High` / `Max` 后，杠杆先磁吸滑到新档，落定瞬间喷出对应档位颜色的火星与回弹环，底栏触发器显示对应档位名；条带始终在杠杆左侧，全部是 0% → 100% 左疏右密的小圆点。
 
 ### 方式 B：手动脚本（不用插件系统，或想单独测试）
@@ -156,27 +158,27 @@
 
 然后重启 DSH。**注意**：升级或重装 `dsh-claude-style` 会覆盖此补丁；用插件方式的话下次启动自动重打，手动方式需要重新执行脚本。
 
-## 实测验证（v1.3.2，2026-12-31）
+## 实测验证（v1.3.3，2026-12-31）
 
-- **单元测试**：`node --test` **13/13 通过**（`manual-only.test.mjs` 7 项 + `strip.test.mjs` 6 项；新增 `freqForTier` 各档位严格递增且首档 1.0Hz / 末档 8.4Hz 断言，以及 `stripBlinkOn` 50% 占空比、相位在格间分散、每秒跳变次数随档位频率 2×Hz 增长的断言）；4 个发布 JS 文件 `node --check` 全部通过；打包清单中不含 `lib/auto.js` 与 `tests/`。
-- **隔离实例（`dsh-claude-style@0.25.0`）**：从 pristine 备份把旧补丁重打为 `rev 1.3.2`；在真实画布上逐帧采样每个小点中心 1.5 秒统计亮灭跳变，6 档 `Low / Medium / High / Xhigh / Max` 实测闪烁频率 **`1.79 / 3.12 / 4.68 / 6.43 / 8.33 Hz`**（设计值 `1.84 / 3.15 / 4.71 / 6.48 / 8.4 Hz`，逐档严格递增），`Off` 档无点不闪；闪烁窗口内 10 横向分箱时间平均占用率线性拟合 `Medium / High / Xhigh / Max` `R² = 0.87 / 0.89 / 0.94 / 0.94`（0% → 100% 空间概率不变）；闪烁窗口内可见小点并集右端到杠杆左沿空隙均为 **`1px`**、`pixelsBeyondClip = 0`、`insetSyncErrPx = 0`（`Low↔Max` 往返滑行最大同步误差 `0px`）；6 档标签中心偏移全为 `0px`、两两重叠 `0`；7 档模型 `High` / `Max` 标签两两重叠 `0`、`Max` 实测闪烁 `8.34 Hz`；弹窗内 `.desg-auto` 数为 `0`；`pageErrors = 0`。
-- **本机正式 DSH 窗口（`dsh-claude-style@0.25.0`，`kimi-k3.2-flash` 6 档）**：通过 tgz 执行 `pnpm install` 安装 `1.3.2`，宿主启动自动从原版备份重打 `rev 1.3.2`；`/dsh-effort-gear/api/health` 返回 HTTP 200 `version="1.3.2", mode="manual-only", autoSupported=false`；正式窗口实测 `Low / Medium / High / Xhigh / Max` 闪烁频率 **`1.81 / 3.16 / 4.69 / 6.45 / 8.35 Hz`**（与设计值一致、逐档递增），时间平均占用率 `R² = 0.88 / 0.89 / 0.94 / 0.94`（`Low` 仅约 20 个点过稀不拟合），`gapUnionPx = 1px`、`insetSyncErrPx = 0`、`pixelsBeyondClip = 0`、标签中心偏移全为 `0px`、标签两两重叠 `0`、方块绘制 `0`、圆点半径全部 `1.9px`；测试后模型（`kimi-k3.2-flash`）、思考档位（`Max`）、输入框草稿与测试前完全一致，弹窗正常关闭，Context Gear `0.2.14` 的绿 `Auto •` 状态未改动；最终再以无调试参数正常启动复核。
+- **单元测试**：`node --test` **13/13 通过**（`manual-only.test.mjs` 7 项 + `strip.test.mjs` 6 项；`stripBlinkOn` 断言占空比=概率 p、`p=0` 永不亮、`p=1` 常亮、单帧空间密度≈平均 p 且左端 5% 几乎全黑/右端 5% 几乎全亮、每秒跳变次数随档位频率 2×Hz 增长；`freqForTier` 首档 1.0Hz / 末档 8.4Hz 且严格递增）；4 个发布 JS 文件 `node --check` 全部通过；打包清单中不含 `lib/auto.js` 与 `tests/`。
+- **隔离实例（`dsh-claude-style@0.25.0`）**：从 pristine 备份把旧补丁重打为 `rev 1.3.3`；逐帧采样每个小点中心 1.5 秒，6 档 `Low / Medium / High / Xhigh / Max` 实测闪烁 `1.73 / 3.04 / 4.42 / 5.82 / 7.27 Hz`（设计 `1.84 / 3.15 / 4.71 / 6.48 / 8.4 Hz`，60fps 采样的阶梯测量值略低但逐档严格递增），`Off` 档无点；闪烁窗口内 10 横向分箱时间平均占用率 `Medium` 起 `0.029/0.130/0.221/0.345/0.429/0.543/0.670/0.734/0.835/0.931`，线性拟合 `R² = 0.998 / 0.9996 / 0.9995 / 1.000`（Max 档；0%→100% 斜坡每一帧成立）；可见小点并集右端到杠杆左沿空隙均 **`1px`**、`pixelsBeyondClip = 0`、`insetSyncErrPx = 0`（`Low↔Max` 往返滑行最大同步误差 `0px`）；6 档标签中心偏移全 `0px`、两两重叠 `0`；7 档模型标签重叠 `0`、`Max` 斜率拟合 `R² = 0.9999`；弹窗内 `.desg-auto` 数为 `0`；`pageErrors = 0`。
+- **本机正式 DSH 窗口（`dsh-claude-style@0.25.0`，`kimi-k3.2-flash` 6 档）**：通过 tgz 执行 `pnpm install` 安装 `1.3.3`，宿主启动自动从原版备份重打 `rev 1.3.3`；`/dsh-effort-gear/api/health` 返回 HTTP 200 `version="1.3.3", mode="manual-only", autoSupported=false`；正式窗口实测闪烁 `Low 1.72 / Medium 3.05 / High 4.43 / Xhigh 5.85 / Max 7.27 Hz`（逐档递增），时间平均占用率线性拟合 `R² = 0.9981 / 0.9998 / 0.9995 / 1.000`（Max，Medium 起），`gapUnionPx = 1px`、`insetSyncErrPx = 0`、`pixelsBeyondClip = 0`、标签中心偏移全 `0px`、标签两两重叠 `0`、方块绘制 `0`、圆点半径全部 `1.9px`；测试后模型（`kimi-k3.2-flash`）、思考档位（`Max`）、输入框草稿与测试前完全一致，弹窗正常关闭，Context Gear `0.2.14` 的绿 `Auto •` 状态未改动；最终再以无调试参数正常启动复核。
 
 ## 文件
 
 - `lib/index.js` — DSH 插件宿主入口：启动时定位同 profile 的 `dsh-claude-style` 并调用补丁器；归档老版残留的 `auto-state.json`；只注册只读的 `/dsh-effort-gear/api/health`。**不含任何 LLM 调用包装。**
-- `lib/patch.js` — 幂等补丁/备份/升级逻辑（无第三方依赖，`PATCH_REV = '1.3.2'`）。
+- `lib/patch.js` — 幂等补丁/备份/升级逻辑（无第三方依赖，`PATCH_REV = '1.3.3'`）。
 - `tests/manual-only.test.mjs` — 纯手动契约、接口移除、升级归档与双布局补丁测试（7 项，不随安装包分发）。
-- `tests/strip.test.mjs` — 条带 `0% → 100%` 空间分布概率、空间哈希占用、闪烁频率阶梯与每点闪烁占空比、`clip-path` 裁切同步、标签居中与补丁修订号测试（6 项，不随安装包分发）。
+- `tests/strip.test.mjs` — 条带 `0% → 100%` 空间分布概率、空间哈希占用、闪烁频率阶梯与占空比=p 的每点闪烁、`clip-path` 裁切同步、标签居中与补丁修订号测试（6 项，不随安装包分发）。
 - `cordis.patch.yml` — DSH bundle 清单（`dsh.bundle.patch`）。
 - `effort-gear-ui.js` — 滑块 UI 可读源码（顶层 `function M1(e){` … `/* EFFORT_GEAR_V1_END */`；0.24.x 由补丁器重命名为 `z1` 并替换 `M1`/`Sl`/`k1`/`AS` 依赖名），纯手动交互、零 `fetch` / `XMLHttpRequest`。
 - `apply-effort-gear.mjs` — 手动补丁脚本（无第三方依赖，仅用 Node 内置模块）。
-- `screenshots/v1.3.2-*.png` — v1.3.2 最新实拍（正式窗口三档拼图、High 特写、弹窗+底栏同框图、纯底栏特写 + 隔离 7 档图）；`v1.3.1-*`、`v1.3.0-*`、`v1.2.x-*` 与更早截图保留为历史归档未删除；`screenshots.json` — 详情页预览图声明（只列 v1.3.2 新图）。
+- `screenshots/v1.3.3-*.png` — v1.3.3 最新实拍（正式窗口三档拼图、High 特写、弹窗+底栏同框图、纯底栏特写 + 隔离 7 档图）；`v1.3.2-*`、`v1.3.1-*`、`v1.3.0-*`、`v1.2.x-*` 与更早截图保留为历史归档未删除；`screenshots.json` — 详情页预览图声明（只列 v1.3.3 新图）。
 - `LICENSE` — MIT。
 
 ## 兼容性说明
 
-- 已在 `dsh-claude-style@0.24.0` 与 `dsh-claude-style@0.25.0` 的 `lib/client.js` 上构建验证；v1.3.2 在 `0.25.0`（正式桌面 profile `kimi-k3.2-flash` 6 档与隔离 6/7 档模型）上实测通过，并与 Context Gear v0.2.14 同跑互不影响。
+- 已在 `dsh-claude-style@0.24.0` 与 `dsh-claude-style@0.25.0` 的 `lib/client.js` 上构建验证；v1.3.3 在 `0.25.0`（正式桌面 profile `kimi-k3.2-flash` 6 档与隔离 6/7 档模型）上实测通过，并与 Context Gear v0.2.14 同跑互不影响。
 - 2026-12-30 的 0.24.0 里顶层已有 `function M1(e){` 思考档位解析器，因此补丁后的滑块组件必须命名为 `function z1(e){` 并改用原 `M1(raw)` 解析函数；脚本已处理。
 - 本工具只替换推理等级滑块 UI 与交互；底栏按钮、悬停/固定弹窗、Esc/外部点击关闭、模型切换、Default 档、无档位模型等全部沿用 `dsh-claude-style` 原逻辑。
 

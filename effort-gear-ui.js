@@ -1,13 +1,13 @@
 /* EFFORT_GEAR_V2 :: replacement for dsh-claude-style's effort popover slider.
    Round-dot matrix (small circles, 5 rows) clipped continuously to the LEFT of the lever
    via clip-path (zero grey gap next to the lever, atomic with knob translate),
-   spatial dot occupancy probability ramping 0% -> 100% from track left to the lever
-   (fixed per-cell spatial hash), every occupied dot blinks on/off at the tier's blink Hz
-   (higher tier = faster; solid tier color);
+   spatial dot generation probability ramping 0% -> 100% from track left to the lever
+   (each cell's blink pulse-width equals its own probability p: p=0 never lights, p=1 always solid),
+   dots blink in place at the tier's blink Hz (higher tier = faster; solid tier color);
    no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
-  /* EFFORT_GEAR_PLUGIN_REV 1.3.2 */
+  /* EFFORT_GEAR_PLUGIN_REV 1.3.3 */
   var doc = document;
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
   function clampN(v,a,b){ return v<a?a:v>b?b:v; }
@@ -198,17 +198,22 @@ function M1(e){
     x ^= x >>> 16;
     return ((x >>> 0) / 4294967296) < p;
   }
-  // Per-dot blink state: square wave with duty 50% evaluated at running cycle count `cyc`
-  // (cycles = accumulated tier blink Hz * dt, so phase stays continuous when the tier/frequency changes).
-  // Each cell has its own fixed phase offset; positions never move, dots only switch on/off in place.
-  function stripBlinkOn(r, c, cyc){
+  // Per-dot blink state: pulse-width = spatial occupancy probability p at this dot's position.
+  // A dot at position x is ON whenever the wave at running cycle count `cyc` (cycles = accumulated
+  // tier blink Hz * dt, phase continuous across tier/frequency changes) falls inside p(x):
+  //   p=0 -> never on, p=0.3 -> on 30% of the cycle, p=1 -> always on.
+  // So at ANY instant the visible dots still follow the left->right 0%->100% generation-probability ramp,
+  // while each dot blinks at its tier's Hz (higher tier = faster).
+  function stripBlinkOn(r, c, cyc, p){
+    if (p <= 0) return false;
+    if (p >= 1) return true;
     var x = (Math.imul(r + 1, 2654435761) + Math.imul(c + 1, 40503) + Math.imul(53, 2246822519)) | 0;
     x = Math.imul(x ^ (x >>> 15), 2246822519);
     x ^= x >>> 13;
     var ph = (x >>> 0) / 4294967296;
     var w = cyc + ph;
     w -= Math.floor(w);
-    return w < 0.5;
+    return w < p;
   }
   // Right edge of the visible strip (track-local px, identical to knob left edge; full track when native Default hides knob).
   function stripClipRight(knobX, cssW, isDefault){
@@ -312,8 +317,9 @@ function M1(e){
       var bcx = b.x + 1.5;
       if (bcx - DOT_R >= clipRight) continue;
       var p = stripDotProb(bcx, firstCx, lastCx);
-      if (!stripCellOn(b.r, b.c, p)) continue;
-      if (!reduced && !stripBlinkOn(b.r, b.c, blinkPhase)) continue;
+      // Reduced motion: static spatial occupancy at probability p (no blinking).
+      // Normal: blink with duty = p so the instantaneous 0%->100% density ramp is preserved at every frame.
+      if (reduced ? !stripCellOn(b.r, b.c, p) : !stripBlinkOn(b.r, b.c, blinkPhase, p)) continue;
       dots.push(bcx, b.y + 1.5);
     }
     var reach = DOT_R + 0.9, reach2 = reach * reach;
