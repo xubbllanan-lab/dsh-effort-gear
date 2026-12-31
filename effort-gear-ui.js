@@ -9,7 +9,7 @@
    no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
-  /* EFFORT_GEAR_PLUGIN_REV 1.3.14 */
+  /* EFFORT_GEAR_PLUGIN_REV 1.3.18 */
   var win = window;
   var doc = document;
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
@@ -28,22 +28,14 @@ function M1(e){
   }
 
   /* ---------- style injection ---------- */
-  var DESG_UI_REV = '1.3.14';
-  // Custom 32x32 SVG cursors (Phosphor Icons MIT hand paths, white fill, slim 1.125px black stroke).
-  var DESG_CURSOR_GRAB = "url(\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%20256%20256%22%3E%3Cpath%20d%3D%22M216%2C64v90.93c0%2C46.2-36.85%2C84.55-83%2C85.06A83.71%2C83.71%2C0%2C0%2C1%2C72.6%2C215.4C50.79%2C192.33%2C26.15%2C136%2C26.15%2C136a16%2C16%2C0%2C0%2C1%2C6.53-22.23c7.66-4%2C17.1-.84%2C21.4%2C6.62l21%2C36.44a6.09%2C6.09%2C0%2C0%2C0%2C6%2C3.09l.12%2C0A8.19%2C8.19%2C0%2C0%2C0%2C88%2C151.74V48a16%2C16%2C0%2C0%2C1%2C16.77-16c8.61.4%2C15.23%2C7.82%2C15.23%2C16.43V112a8%2C8%2C0%2C0%2C0%2C8.53%2C8%2C8.17%2C8.17%2C0%2C0%2C0%2C7.47-8.25V32a16%2C16%2C0%2C0%2C1%2C16.77-16c8.61.4%2C15.23%2C7.82%2C15.23%2C16.43V120a8%2C8%2C0%2C0%2C0%2C8.53%2C8%2C8.17%2C8.17%2C0%2C0%2C0%2C7.47-8.25V64.45c0-8.61%2C6.62-16%2C15.23-16.43A16%2C16%2C0%2C0%2C1%2C216%2C64Z%22%20fill%3D%22%23ffffff%22%20stroke%3D%22%23000000%22%20stroke-width%3D%229%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E\") 16 14, grab";
-  var DESG_CURSOR_GRABBING = "url(\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%20256%20256%22%3E%3Cpath%20d%3D%22M216%2C104v48a88%2C88%2C0%2C0%2C1-176%2C0V136a16%2C16%2C0%2C0%2C1%2C32%2C0v8a8%2C8%2C0%2C0%2C0%2C16%2C0V88a16%2C16%2C0%2C0%2C1%2C32%2C0v16a8%2C8%2C0%2C0%2C0%2C16%2C0V88a16%2C16%2C0%2C0%2C1%2C32%2C0v16a8%2C8%2C0%2C0%2C0%2C16%2C0%2C16%2C16%2C0%2C0%2C1%2C32%2C0Z%22%20fill%3D%22%23ffffff%22%20stroke%3D%22%23000000%22%20stroke-width%3D%229%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E\") 16 14, grabbing";
+  var DESG_UI_REV = '1.3.18';
+  // Use native OS hand cursor via CSS cursor:pointer (system link-hand cursor, no custom images).
   function clearGlobalGrabbingCursor(){
     try { if (doc.documentElement) doc.documentElement.removeAttribute('data-dsh-effort-grabbing'); } catch (err) {}
   }
   if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('blur', clearGlobalGrabbingCursor);
   function ensureStyle(){
-    var existing = doc.getElementById('dsh-effort-gear-style');
-    if (existing && existing.getAttribute('data-rev') === DESG_UI_REV) return;
-    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
-    var st = doc.createElement('style');
-    st.id = 'dsh-effort-gear-style';
-    st.setAttribute('data-rev', DESG_UI_REV);
-    st.textContent = [
+    var css = [
       'body[data-dsh-claude-style] .dsh-claude-effort.dsh-effort-gear{gap:4px}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-head{align-items:center}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-value{opacity:1!important;transform:none!important;filter:none!important;color:var(--desg-accent,#4d6bfe)!important;font-weight:500}',
@@ -51,8 +43,8 @@ function M1(e){
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-default{margin-left:auto!important}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-ends{margin-top:0}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track{position:relative;height:34px;margin-top:2px;touch-action:none}',
-      'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track,body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track *{cursor:' + DESG_CURSOR_GRAB + ' !important}',
-      'html[data-dsh-effort-grabbing="1"],html[data-dsh-effort-grabbing="1"] body,html[data-dsh-effort-grabbing="1"] body *,html[data-dsh-effort-grabbing="1"] body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track,html[data-dsh-effort-grabbing="1"] body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track *{cursor:' + DESG_CURSOR_GRABBING + ' !important}',
+      '.dsh-effort-gear .dsh-claude-effort-track,.dsh-effort-gear .dsh-claude-effort-track *{cursor:pointer!important}',
+      ':root[data-dsh-effort-grabbing],:root[data-dsh-effort-grabbing] body,:root[data-dsh-effort-grabbing] body *{cursor:pointer!important}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track:before{top:50%;height:26px;margin-top:-13px;background:var(--dsw-alias-interactive-bg-hover, rgba(0,0,0,.08))}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-fill,body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-ticks{display:none!important}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-matrix{display:block!important;position:absolute;left:0;right:0;top:2px;height:30px;margin-top:0;border-radius:8px;overflow:hidden;background:transparent;pointer-events:none;z-index:1;clip-path:inset(0px 0px 0px 0px);will-change:clip-path}',
@@ -77,7 +69,15 @@ function M1(e){
       'body[data-dsh-claude-style] .dsh-effort-gear[data-desg-many="1"] .desg-step{padding:1px 2px;font-size:10.5px}',
       'body[data-dsh-claude-style] .dsh-effort-gear[data-empty] .desg-steps{opacity:.5}'
     ].join('\n');
-    (doc.head || doc.documentElement).appendChild(st);
+    var st = doc.getElementById('dsh-effort-gear-style');
+    if (st && st.textContent === css) return;
+    if (!st) {
+      st = doc.createElement('style');
+      st.id = 'dsh-effort-gear-style';
+      (doc.head || doc.documentElement).appendChild(st);
+    }
+    st.setAttribute('data-rev', DESG_UI_REV);
+    st.textContent = css;
   }
   ensureStyle();
 
@@ -591,7 +591,7 @@ function M1(e){
   var E = [], k = -1, N = false, L = false, identity = '', disabled = false;
   var labels = { label:'', faster:'', smarter:'', defaultLabel:'Default', none:'—' };
   var stepBtns = [];
-  var dragging = false, pointerId = null, dragMoved = false, dragTarget = -1, dragState = null, downOnKnob = false, trackLeft = 0, knobX = 0;
+  var drag = null, knobX = 0, lastKnobCss = '', lastAppliedSig = '';
   var glideRaf = 0, glide = null;
   var pendingIdx = -1, pendingDefault = false, pendingUntil = 0, pendingTimer = 0;
   function clearPending(){
@@ -621,11 +621,11 @@ function M1(e){
   function setKnob(x){
     cancelGlide();
     knobX = clampN(x, 0, spread());
-    knob.style.translate = knobX.toFixed(2) + 'px'; syncStripClip();
+    var css = knobX.toFixed(2) + 'px';
+    if (css !== lastKnobCss){ lastKnobCss = css; knob.style.translate = css; syncStripClip(); }
     if (reduced) drawFrame(performance.now());
   }
-  // Context Gear v0.2.12 magnetic pull-in glide: wall-clock convex ease (far = slow, near detent = fast),
-  // duration 140 + dist*0.5 clamped 150–255ms; the lever landing burst fires when the knob locks into the detent.
+  // Magnetic pull-in glide: 55–105ms distance-scaled duration, 0.62p+0.38p² curve; lever burst on detent landing.
   function glideKnobTo(targetX, tier, pulse){
     targetX = clampN(targetX, 0, spread());
     if (glide && Math.abs(glide.targetX - targetX) < 0.15) return;
@@ -644,22 +644,27 @@ function M1(e){
     }
     glide = {
       fromX: fromX, targetX: targetX, tier: tier, pulse: !!pulse,
-      startTs: performance.now(), durMs: clampN(140 + dist * 0.50, 150, 255), pulsed: false
+      lastTick: performance.now(), elapsed: 0, durMs: clampN(46 + dist * 0.24, 55, 105), pulsed: false
     };
     glideRaf = requestAnimationFrame(glideStep);
   }
-  function glideStep(now){
+  function glideStep(){
     glideRaf = 0;
     var g = glide; if (!g) return;
-    var prog = clampN((now - g.startTs) / g.durMs, 0, 1);
-    var eased = 0.28 * prog + 0.72 * prog * prog;
+    var now = performance.now();
+    var dt = now - g.lastTick; g.lastTick = now;
+    if (dt > 0) g.elapsed += Math.min(dt, 18);
+    var prog = clampN(g.elapsed / g.durMs, 0, 1);
+    var eased = 0.62 * prog + 0.38 * prog * prog;
     knobX = g.fromX + (g.targetX - g.fromX) * eased;
-    knob.style.translate = knobX.toFixed(2) + 'px'; syncStripClip();
+    lastKnobCss = knobX.toFixed(2) + 'px';
+    knob.style.translate = lastKnobCss; syncStripClip();
     if (reduced) drawFrame(now);
     if (prog >= 1){
       glide = null;
       knobX = g.targetX;
-      knob.style.translate = knobX.toFixed(2) + 'px'; syncStripClip();
+      lastKnobCss = knobX.toFixed(2) + 'px';
+      knob.style.translate = lastKnobCss; syncStripClip();
       if (g.pulse && !g.pulsed){ g.pulsed = true; fireLeverBurstNow(g.tier); }
       return;
     }
@@ -714,7 +719,7 @@ function M1(e){
     defaultBtn.hidden = !L;
     defaultBtn.setAttribute('aria-pressed', (L && N && E.length > 0) ? 'true' : 'false');
     var curText = null;
-    if (!dragging && E.length > 0){
+    if (!drag && E.length > 0){
       var cur = E.length === 0 ? (labels.none || '—') : (N ? (labels.defaultLabel || 'Default') : (E[k] ? (E[k].name || E[k].id) : (labels.none || '—')));
       valueEl.textContent = cur;
       curText = cur;
@@ -767,39 +772,34 @@ function M1(e){
 
   /* ---------- drag / pointer ---------- */
   function previewHeader(i){
-    if (dragging && i >= 0 && E[i]) valueEl.textContent = E[i].name || E[i].id;
+    if (drag && i >= 0 && E[i]) valueEl.textContent = E[i].name || E[i].id;
   }
   function dragIndexAt(clientX){
     var rect = track.getBoundingClientRect();
-    trackLeft = rect.left;
-    return dragDetentIndex(clientX, trackLeft, rect.width || track.clientWidth || 236, E.length - 1);
+    return dragDetentIndex(clientX, rect.left, rect.width || track.clientWidth || 236, E.length - 1);
   }
   function onPointerMove(ev){
-    if (!dragging || ev.pointerId !== pointerId || !dragState) return;
-    var prevIdx = dragState.idx;
+    if (!drag || ev.pointerId !== drag.id) return;
     var next = dragIndexAt(ev.clientX);
-    if (Math.abs(ev.clientX - dragState.startX) >= 5 || next !== prevIdx) dragState.moved = true;
-    dragState.idx = next;
-    dragMoved = dragState.moved;
-    dragTarget = next;
-    if (next !== prevIdx){
-      applyTier(next, false);
-      previewHeader(next);
-      glideKnobTo(posForIndex(next), next, true);
-    }
+    if (next === drag.idx) return;
+    drag.idx = next;
+    applyTier(next, false);
+    previewHeader(next);
+    glideKnobTo(posForIndex(next), next, true);
   }
   function finishDrag(ev, cancelled){
-    if (!dragging || (ev && ev.pointerId !== undefined && ev.pointerId !== pointerId)) return;
-    try { if (track.hasPointerCapture && track.hasPointerCapture(pointerId)) track.releasePointerCapture(pointerId); } catch (err) {}
+    if (!drag || (ev && ev.pointerId !== undefined && ev.pointerId !== drag.id)) return;
+    var pid = drag.id;
+    var stIdx = drag.idx;
+    drag = null;
+    try { if (track.hasPointerCapture && track.hasPointerCapture(pid)) track.releasePointerCapture(pid); } catch (err) {}
     track.removeEventListener('pointermove', onPointerMove);
     doc.removeEventListener('pointerup', onPointerUp, true);
     doc.removeEventListener('pointercancel', onPointerCancel, true);
-    var st = dragState;
-    var target = st ? st.idx : (k >= 0 ? k : 0);
-    if (!cancelled && ev && ev.type === 'pointerup' && typeof ev.clientX === 'number' && isFinite(ev.clientX)) target = dragIndexAt(ev.clientX);
-    dragging = false; pointerId = null; dragState = null;
     root.removeAttribute('data-dragging');
     clearGlobalGrabbingCursor();
+    var target = stIdx >= 0 ? stIdx : (k >= 0 ? k : 0);
+    if (!cancelled && ev && ev.type === 'pointerup' && typeof ev.clientX === 'number' && isFinite(ev.clientX)) target = dragIndexAt(ev.clientX);
     if (!cancelled && target >= 0 && target < E.length){
       if (target !== k || N){
         pickStep(target, false);
@@ -816,20 +816,17 @@ function M1(e){
   function onPointerUp(ev){ finishDrag(ev, false); }
   function onPointerCancel(ev){ finishDrag(ev, true); }
   function onPointerDown(ev){
-    if (disabled || !E.length || dragging) return;
+    if (disabled || !E.length || drag) return;
     if (ev.button !== undefined && ev.button !== 0) return;
     ev.preventDefault(); ev.stopPropagation();
     measure();
-    trackLeft = track.getBoundingClientRect().left;
-    downOnKnob = !!(ev.target && ev.target.closest && ev.target.closest('.dsh-claude-effort-knob'));
     var baseIdx = (k >= 0 && k < E.length) ? k : 0;
-    dragging = true; pointerId = ev.pointerId; dragMoved = false; dragTarget = baseIdx;
-    dragState = { startX: ev.clientX, idx: baseIdx, moved: false };
+    drag = { id: ev.pointerId, idx: baseIdx };
     root.setAttribute('data-dragging', '');
     try { doc.documentElement.setAttribute('data-dsh-effort-grabbing', '1'); } catch (err) {}
     glideKnobTo(posForIndex(baseIdx), baseIdx, false);
-    previewHeader(dragTarget);
-    applyTier(dragTarget, false);
+    previewHeader(baseIdx);
+    applyTier(baseIdx, false);
     try { track.setPointerCapture(ev.pointerId); } catch (err) {}
     track.addEventListener('pointermove', onPointerMove);
     doc.addEventListener('pointerup', onPointerUp, true);
@@ -877,7 +874,7 @@ function M1(e){
     measureCanvas();
     measureImpact();
     layoutSteps();
-    if (!dragging && !glide) setKnob(posForIndex(k));
+    if (!drag && !glide) setKnob(posForIndex(k));
   }
   if (window.ResizeObserver){
     resizeObs = new ResizeObserver(function(){ measure(); });
@@ -916,19 +913,24 @@ function M1(e){
     var firstRun = (E.length === 0 && newSteps.length > 0);
     E = newSteps.slice(); k = info.index; N = info.isDefault; L = info.hasDefaultChoice; identity = newIdentity;
     disabled = !!e.disabled;
+    var sig = newIdentity + '|' + info.index + '|' + (info.isDefault ? 1 : 0) + '|' + (info.hasDefaultChoice ? 1 : 0) + '|' + (disabled ? 1 : 0) + '|' + labels.label + '|' + labels.defaultLabel + '|' + labels.none;
+    if (!changed && pendingIdx < 0 && sig === lastAppliedSig){
+      if (!popEl || !popEl.isConnected) bindPop();
+      return;
+    }
+    lastAppliedSig = sig;
     if (changed) renderSteps();
     measure();
     var targetPos = posForIndex(k);
-    if (!dragging){
+    if (!drag){
       if (glide && Math.abs(glide.targetX - targetPos) < 0.6){ /* keep in-flight magnetic snap */ }
       else setKnob(targetPos);
     }
     updateHeader(); updatePressed();
-    applyTier(dragging && dragTarget >= 0 ? dragTarget : (k < 0 ? 0 : k), firstRun);
+    applyTier(drag ? drag.idx : (k < 0 ? 0 : k), firstRun);
     if (curStyle && curStyle.dark !== isDark()) applyTier(k < 0 ? 0 : k, true);
-    drawFrame(performance.now());
-    bindPop();
-    if (root.isConnected) { setTimeout(bindPop, 0); }
+    if (reduced || !running) drawFrame(performance.now());
+    if (!popEl || !popEl.isConnected) bindPop();
   }
 
   function dispose(){
@@ -939,6 +941,10 @@ function M1(e){
     doc.removeEventListener('pointerup', onPointerUp, true);
     doc.removeEventListener('pointercancel', onPointerCancel, true);
     track.removeEventListener('pointermove', onPointerMove);
+    drag = null;
+    lastAppliedSig = '';
+    root.removeAttribute('data-dragging');
+    clearGlobalGrabbingCursor();
     clearImpact();
   }
 
@@ -947,7 +953,7 @@ function M1(e){
     update: update,
     measure: measure,
     wake: function(){ measure(); bindPop(); syncOpen(); if (running) { lastFrame = 0; if (!reduced && !raf) raf = requestAnimationFrame(tick); } },
-    isHeld: function(){ return dragging; },
+    isHeld: function(){ return !!drag; },
     dispose: dispose
   };
 }

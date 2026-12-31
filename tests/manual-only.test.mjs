@@ -12,12 +12,12 @@ function makeTempDir(t) {
   return dir;
 }
 
-test('versions aligned at 1.3.14 and Auto source files are removed from repository', () => {
-  assert.equal(PLUGIN_VERSION, '1.3.14');
-  assert.equal(PATCH_REV, '1.3.14');
-  assert.equal(REV_MARK, 'EFFORT_GEAR_PLUGIN_REV 1.3.14');
+test('versions aligned at 1.3.18 and Auto source files are removed from repository', () => {
+  assert.equal(PLUGIN_VERSION, '1.3.18');
+  assert.equal(PATCH_REV, '1.3.18');
+  assert.equal(REV_MARK, 'EFFORT_GEAR_PLUGIN_REV 1.3.18');
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.3.14');
+  assert.equal(pkg.version, '1.3.18');
   assert.ok(!pkg.keywords.includes('auto'));
   assert.ok(!JSON.stringify(pkg.scripts).includes('auto.js'));
   assert.ok(!JSON.stringify(pkg.scripts).includes('auto.test'));
@@ -120,7 +120,7 @@ test('real apply() touches neither model service nor step events, retires legacy
   );
   assert.equal(statusCode, 200);
   assert.equal(payload.ok, true);
-  assert.equal(payload.version, '1.3.14');
+  assert.equal(payload.version, '1.3.18');
   assert.equal(payload.mode, 'manual-only');
   assert.equal(payload.auto, false);
   assert.equal(payload.autoSupported, false);
@@ -152,7 +152,7 @@ test('archiveLegacyAutoState is idempotent and non-destructive when state file i
   assert.equal(archiveLegacyAutoState(broken).archived, false, 'second run on already-retired path is a no-op');
 });
 
-test('patchClientFile upgrades rev 1.2.1 build from pristine backup and is idempotent on rev 1.3.14', (t) => {
+test('patchClientFile upgrades rev 1.2.1 build from pristine backup and is idempotent on rev 1.3.18', (t) => {
   const dir = makeTempDir(t);
   const target = path.join(dir, 'client.js');
   const backup = path.join(dir, 'orig.js');
@@ -161,18 +161,26 @@ test('patchClientFile upgrades rev 1.2.1 build from pristine backup and is idemp
   // 1st run patches from pristine
   const r1 = patchClientFile({ target, backup, replacementFile: path.resolve('effort-gear-ui.js') });
   assert.equal(r1.status, 'patched');
-  assert.equal(r1.revision, '1.3.14');
-  // Simulate a stale 1.2.1-style patched target without REV 1.3.14 mark
+  assert.equal(r1.revision, '1.3.18');
+  // Simulate a stale 1.2.1-style patched target without REV 1.3.18 mark
   const stale = fs.readFileSync(target, 'utf8').replace(/EFFORT_GEAR_PLUGIN_REV 1\.3\.\d+/g, 'EFFORT_GEAR_PLUGIN_REV 1.2.1');
   assert.ok(!stale.includes(REV_MARK));
   fs.writeFileSync(target, stale, 'utf8');
   const r2 = patchClientFile({ target, backup, replacementFile: path.resolve('effort-gear-ui.js') });
   assert.equal(r2.status, 'patched');
-  assert.equal(r2.revision, '1.3.14');
+  assert.equal(r2.revision, '1.3.18');
   assert.ok(fs.readFileSync(target, 'utf8').includes(REV_MARK));
   // 3rd run is idempotent
   const r3 = patchClientFile({ target, backup, replacementFile: path.resolve('effort-gear-ui.js') });
   assert.equal(r3.status, 'up-to-date');
+  // Content-driven idempotency: changing UI source WITHOUT bumping version must still re-patch.
+  const tmpUi = path.join(path.dirname(target), 'ui-modified.js');
+  fs.writeFileSync(tmpUi, fs.readFileSync(path.resolve('effort-gear-ui.js'), 'utf8').replace('function M1(e){', 'function M1(e){/* local tweak test */'), 'utf8');
+  const r4 = patchClientFile({ target, backup, replacementFile: tmpUi });
+  assert.equal(r4.status, 'patched', 'UI content change without version bump must still apply');
+  assert.ok(fs.readFileSync(target, 'utf8').includes('/* local tweak test */'));
+  const r5 = patchClientFile({ target, backup, replacementFile: tmpUi });
+  assert.equal(r5.status, 'up-to-date', 'same content stays up-to-date without rewriting');
 });
 
 test('buildPatched supports both 0.25 and 0.24 skin layouts without Auto UI', () => {
@@ -207,7 +215,7 @@ test('buildPatched tunes the effort popover hover timers: opens immediately (0ms
 });
 
 
-test('patch guard self-heals external overwrite and preserves pristine backup (v1.3.14)', async (t) => {
+test('patch guard self-heals external overwrite and preserves pristine backup (v1.3.18)', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'effort-guard-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const fixture = 'function M1(e){return 2;} var pre=1; function jS(e){return 1;} function after(){return 3;}';
