@@ -1,9 +1,10 @@
 /* EFFORT_GEAR_V2 :: replacement for dsh-claude-style's effort popover slider.
    Round-dot matrix (small circles, 5 rows) clipped strictly to the LEFT of the lever,
-   pulsing in the selected tier's color; no left-flying rocket / squares / trail.
+   dot probability ramping 0% -> 100% from the left edge to the lever, pulsing in the selected tier's color;
+   no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
-  /* EFFORT_GEAR_PLUGIN_REV 1.2.0 */
+  /* EFFORT_GEAR_PLUGIN_REV 1.2.1 */
   var doc = document;
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
   function clampN(v,a,b){ return v<a?a:v>b?b:v; }
@@ -193,6 +194,24 @@ function M1(e){
   var mqReduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   var reduced = !!(mqReduced && mqReduced.matches);
 
+  // Pure strip math (unit-tested by extracting these exact function bodies from this file):
+  // Probability of a dot existing at horizontal position x goes linearly from 0 at leftCx to 1 at rightCx.
+  function stripDotProb(x, leftCx, rightCx){
+    var span = rightCx - leftCx;
+    if (span <= 0) return x >= rightCx ? 1 : 0;
+    return clampN((x - leftCx) / span, 0, 1);
+  }
+  // Binary on/off state for a cell with probability p and phase ph in [0,1).
+  // d = distance to 0.25 is uniform on [0, 0.5], so d < 0.5*p holds with exact probability p.
+  // On returns 1 (drawn fully opaque at tier color depth), off returns -1 (not drawn, zero ghost alpha).
+  function dotPulseOn(ph, p){
+    if (p <= 0) return -1;
+    if (p >= 1) return 1;
+    var d = Math.abs(ph - 0.25);
+    if (d > 0.5) d = 1 - d;
+    return d < 0.5 * p ? 1 : -1;
+  }
+
   function measureCanvas(){
     if (!ctx) return;
     var w = matrix.clientWidth || 236;
@@ -264,6 +283,13 @@ function M1(e){
     // Strip exists ONLY left of the lever: every dot (center + radius) must end before knobX.
     var maxX = Math.max(0, knobX - 2);
     if (maxX < 4) { ctx.globalAlpha = 1; return; }
+    // Strip spans first visible column center -> last visible column center right next to lever,
+    // with per-slot dot probability p(x) ramping linearly from 0 (0%) to 1 (100%).
+    var firstCx = startX + 1.5, lastCx = firstCx;
+    for (var lc = cols - 1; lc >= 0; lc--){
+      var cxTry = startX + 1.5 + lc * COL_STEP;
+      if (cxTry + DOT_R <= maxX) { lastCx = cxTry; break; }
+    }
     var stepT = reduced ? 0 : dt;
     var dots = [];
     for (var bi=0; bi<blocks.length; bi++){
@@ -271,14 +297,9 @@ function M1(e){
       b.ph = (b.ph + curFreq * b.fj * stepT) % 1;
       var bcx = b.x + 1.5;
       if (bcx + DOT_R > maxX) continue;
-      // Uniform 50% duty pulsing across every dot (same rhythm as Context Gear Auto matrix).
-      var center = 0.25;
-      var d = Math.abs(b.ph - center);
-      if (d > 0.5) d = 1 - d;
-      var halfW = 0.25;
-      var edge = Math.min(0.06, halfW * 0.5, Math.max(0.004, (0.5 - halfW) * 0.5));
-      var m = clampN((halfW - d) / (2 * edge) + 0.5, 0, 1);
-      m = m * m * (3 - 2 * m);
+      var p = stripDotProb(bcx, firstCx, lastCx);
+      var m = dotPulseOn(b.ph, p);
+      if (m < 0) continue;
       var intensity = m * b.depth;
       var alpha = clampN(intensity / 0.22, 0, 1);
       if (alpha <= 0.01) continue;

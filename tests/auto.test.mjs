@@ -332,11 +332,13 @@ test('host Auto seam: resolve failure leaves request untouched; override failure
   }
 });
 
-test('host patch: creates backup, injects Auto UI and round-dot rev 1.2.0, is idempotent', async () => {
+test('host patch: creates backup, injects Auto UI and round-dot rev ' + (await import('../lib/patch.js')).PATCH_REV + ', is idempotent', async () => {
   const h = createHarness();
+  const { PATCH_REV } = await import('../lib/patch.js');
   try {
     const patched = fs.readFileSync(h.target, 'utf8');
-    assert.match(patched, /EFFORT_GEAR_PLUGIN_REV 1\.2\.0/);
+    const revRe = new RegExp('EFFORT_GEAR_PLUGIN_REV ' + PATCH_REV.replace(/\./g, '\\.'));
+    assert.match(patched, revRe);
     assert.match(patched, /desg-auto/);
     assert.match(patched, /dsh-effort-gear\/api/);
     assert.ok(fs.existsSync(h.backup));
