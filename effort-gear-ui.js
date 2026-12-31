@@ -9,7 +9,7 @@
    no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
-  /* EFFORT_GEAR_PLUGIN_REV 1.3.5 */
+  /* EFFORT_GEAR_PLUGIN_REV 1.3.6 */
   var doc = document;
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
   function clampN(v,a,b){ return v<a?a:v>b?b:v; }
@@ -271,13 +271,18 @@ function M1(e){
     }
     if (!curStyle) { curStyle = styleForTier(activeTier, isDark()); root.style.setProperty('--desg-accent', rgbS(curStyle.accent)); }
     var clipRight = syncStripClip();
-    var fadeP = reduced ? 1 : clampN((now - fadeStart) / 220, 0, 1);
+    // Tier change transition (320ms smoothstep): color blends old->new AND belt speed eases old->new,
+    // so switching detents never snaps the dot motion or color; position stays continuous (scrollPx is integrated).
+    var STRIP_TRANSITION_MS = 320;
+    var fadeP = reduced ? 1 : clampN((now - fadeStart) / STRIP_TRANSITION_MS, 0, 1);
+    var fadeE = fadeP * fadeP * (3 - 2 * fadeP);
     var toSt = curStyle, fromSt = (fadeP < 1 && prevStyle) ? prevStyle : null;
     if (fadeP >= 1) prevStyle = null;
-    var colCss = fromSt ? rgbS(mixC(fromSt.color, toSt.color, fadeP)) : rgbS(toSt.color);
-    // Survival-belt clock: scroll from right (lever) to left at the active tier's px/s speed.
-    // Reduced-motion: belt is frozen (static spatial survival frame); no scrolling.
-    var scrollSpeed = toSt.speed || 16;
+    var colCss = fromSt ? rgbS(mixC(fromSt.color, toSt.color, fadeE)) : rgbS(toSt.color);
+    // Survival-belt clock: scroll from right (lever) to left at the current tier's px/s speed.
+    // The speed itself eases from the previous tier's speed to the new tier's speed over the transition window.
+    // Reduced-motion: belt is frozen (static spatial survival frame); no scrolling or transitions.
+    var scrollSpeed = fromSt ? (fromSt.speed + (toSt.speed - fromSt.speed) * fadeE) : toSt.speed;
     if (reduced){ scrollLast = 0; }
     else {
       if (scrollLast > 0) scrollPx += clampN((now - scrollLast) / 1000, 0, 0.05) * scrollSpeed;
@@ -730,7 +735,7 @@ function M1(e){
     if (fromDrag) setKnob(posForIndex(k));
     else glideKnobTo(posForIndex(k), k, changed);
     if (changed) markPending(k, false);
-    updateHeader(); updatePressed(); applyTier(k, !fromDrag);
+    updateHeader(); updatePressed(); applyTier(k, false);
     if (changed) e.onPick(E[i].id);
   }
   function pickDefault(){
@@ -888,7 +893,7 @@ function M1(e){
       else setKnob(targetPos);
     }
     updateHeader(); updatePressed();
-    applyTier(k < 0 ? 0 : k, !dragging && !firstRun);
+    applyTier(k < 0 ? 0 : k, firstRun);
     if (curStyle && curStyle.dark !== isDark()) applyTier(k < 0 ? 0 : k, true);
     drawFrame(performance.now());
     bindPop();

@@ -133,10 +133,10 @@ test('stripDotProb integrated over a strip matches target spatial density for si
   assert.ok(nearLeverOn / Math.max(1, nearLeverTotal) >= 0.95, `near-lever occupied rate should be ~1, got ${nearLeverOn / nearLeverTotal}`);
 });
 
-test('UI source draws crisp circles only, solid tier color, right->left survival belt clipped flush to lever, centered labels, rev 1.3.5', () => {
-  assert.equal(PATCH_REV, '1.3.5');
-  assert.ok(REV_MARK.includes('1.3.5'));
-  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.5'));
+test('UI source draws crisp circles only, solid tier color, right->left survival belt clipped flush to lever, centered labels, rev 1.3.6', () => {
+  assert.equal(PATCH_REV, '1.3.6');
+  assert.ok(REV_MARK.includes('1.3.6'));
+  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.6'));
 
   const drawStart = uiSource.indexOf('function drawFrame(');
   const drawEnd = uiSource.indexOf('function spawnImpact', drawStart);
@@ -151,7 +151,13 @@ test('UI source draws crisp circles only, solid tier color, right->left survival
   assert.ok(drawSrc.includes('startX + k*COL_STEP - scrollPx'), 'belt dot x must move left as scrollPx grows (right -> left)');
   assert.ok(drawSrc.includes('stripCellOn(r, k, p)'), 'each moving dot keeps identity k and dies when p(x) falls below its fixed threshold');
   assert.ok(drawSrc.includes('scrollPx += clampN((now - scrollLast) / 1000, 0, 0.05) * scrollSpeed'), 'belt clock must accumulate tier px/s * dt');
+  assert.ok(drawSrc.includes('STRIP_TRANSITION_MS = 320'), 'tier switch transition must be 320ms');
+  assert.ok(drawSrc.includes('fromSt.speed + (toSt.speed - fromSt.speed) * fadeE'), 'belt speed must ease from previous tier speed to new tier speed');
+  assert.ok(drawSrc.includes('mixC(fromSt.color, toSt.color, fadeE)'), 'color must blend with the same eased transition progress as speed');
+  assert.ok(drawSrc.includes('var fadeE = fadeP * fadeP * (3 - 2 * fadeP)'), 'transition must use smoothstep easing');
   assert.ok(drawSrc.includes('toSt.speed'), 'belt speed must come from the active tier style');
+  assert.ok(uiSource.includes('updateHeader(); updatePressed(); applyTier(k, false);'), 'clicking a tier step must animate, not instant-snap');
+  assert.ok(uiSource.includes('applyTier(k < 0 ? 0 : k, firstRun);'), 'host-synced tier changes must animate after first run, not instant-snap');
   assert.ok(drawSrc.includes('if (reduced){'), 'reduced-motion branch present');
   assert.ok(!drawSrc.includes('globalAlpha = dots') && !drawSrc.includes('b.depth'), 'must not draw ghost-alpha depth shading');
   assert.ok(!uiSource.includes('stripBlinkOn'), 'old in-place blink must be fully removed');
