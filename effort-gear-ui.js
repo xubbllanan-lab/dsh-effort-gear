@@ -7,7 +7,7 @@
    no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
-  /* EFFORT_GEAR_PLUGIN_REV 1.3.3 */
+  /* EFFORT_GEAR_PLUGIN_REV 1.3.4 */
   var doc = document;
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
   function clampN(v,a,b){ return v<a?a:v>b?b:v; }
@@ -125,17 +125,17 @@ function M1(e){
   }
   // Lever landing burst — EXACT Context Gear v0.2.12 IMPACT_BURST_SPEC anchors:
   // 300K (12 sparks, 10–20px, 13–52px/s) / 600K (32, 20–36, 24–92) / 1M (64, 34–52, 35–130),
-  // with the exact same 4-color spark palettes. Active tiers map evenly onto these 3 anchors:
-  // e.g. 6 档 Kimi: Low=300K, High=600K, Max=1M; 4 档: Low=300K, High=600K, Max=1M.
+  // with the exact same 4-color spark palettes. Effort Gear has NO Auto tier (unlike Context Gear),
+  // so EVERY tier including the lowest one lands with a burst: lowest tier = 300K anchor,
+  // highest tier = 1M anchor, intermediate tiers linearly interpolated (3 档 -> 300K / 600K / 1M).
   var BURST_ANCHORS = [
     { count:12, distMin:10, distSpan:10, vMin:13, vMax:52, colors:[[34,197,94],[16,185,129],[5,150,105],[74,222,128]] },
     { count:32, distMin:20, distSpan:16, vMin:24, vMax:92, colors:[[6,182,212],[14,165,233],[20,184,166],[8,145,178]] },
     { count:64, distMin:34, distSpan:18, vMin:35, vMax:130, colors:[[37,99,235],[29,78,216],[59,130,246],[30,64,175]] }
   ];
   function burstSpecFor(n, i){
-    if (i <= 0) return null;
-    if (n <= 2) { var a2 = BURST_ANCHORS[2]; return { count:a2.count, distMin:a2.distMin, distSpan:a2.distSpan, vMin:a2.vMin, vMax:a2.vMax, colors:a2.colors }; }
-    var u = clampN((i - 1) / (n - 2), 0, 1) * 2;
+    if (n <= 1 || i <= 0) { var a0 = BURST_ANCHORS[0]; return { count:a0.count, distMin:a0.distMin, distSpan:a0.distSpan, vMin:a0.vMin, vMax:a0.vMax, colors:a0.colors }; }
+    var u = clampN(i / (n - 1), 0, 1) * 2;
     var i0 = u <= 1 ? 0 : 1, i1 = i0 + 1, w = u - i0;
     var A = BURST_ANCHORS[i0], B = BURST_ANCHORS[i1];
     var colors = [];
@@ -392,14 +392,17 @@ function M1(e){
       var alpha = 1 - (u * u * (3 - 2 * u));
       if (alpha <= 0.008) continue;
       // Context Gear rule: wherever a visible matrix dot exists, its burst spark is fully transparent.
+      // Spark coords are impact-canvas local (track-local + PAD); the matrix mask is matrix-local,
+      // so subtract the canvas padding before sampling the 3x3 mask block (same as Context Gear).
+      var hxI = Math.round(s.x - 1.5), oyI = Math.round(s.y - 1.5);
       if (dotMask && dotMaskW){
-        var cxI = Math.round(s.x), cyI = Math.round(s.y), onDot = false;
-        for (var oy = -1; oy <= 1 && !onDot; oy += 1){
-          var yy = cyI + oy;
+        var lx0 = hxI - IMPACT_PAD_X, ly0 = oyI - IMPACT_PAD_TOP, onDot = false;
+        for (var dyM = 0; dyM < 3 && !onDot; dyM += 1){
+          var yy = ly0 + dyM;
           if (yy < 0 || yy >= dotMaskH) continue;
           var rowOff = yy * dotMaskW;
-          for (var ox = -1; ox <= 1; ox += 1){
-            var xx = cxI + ox;
+          for (var dxM = 0; dxM < 3; dxM += 1){
+            var xx = lx0 + dxM;
             if (xx < 0 || xx >= dotMaskW) continue;
             if (dotMask[rowOff + xx] === 1){ onDot = true; break; }
           }
@@ -409,7 +412,7 @@ function M1(e){
       iCtx.globalAlpha = alpha;
       iCtx.fillStyle = rgbS(s.rgb);
       iCtx.beginPath();
-      iCtx.arc(s.x, s.y, IMPACT_DOT_R, 0, TAU);
+      iCtx.arc(hxI + 1.5, oyI + 1.5, IMPACT_DOT_R, 0, TAU);
       iCtx.fill();
     }
     iCtx.globalAlpha = 1;
@@ -427,7 +430,7 @@ function M1(e){
   }
   function spawnImpact(tier){
     if (!iCtx) return;
-    if (tier <= 0 || reduced){ clearImpact(); return; }
+    if (tier < 0 || reduced){ clearImpact(); return; }
     var st = styleForTier(tier, isDark());
     var spec = st.burst;
     if (!spec) return;
@@ -514,7 +517,7 @@ function M1(e){
   // Fired exactly when the lever locks into a new detent — same trio as Context Gear:
   // knob recoil wobble + 3 echo rings + zero-gravity outline sparks.
   function fireLeverBurstNow(tier){
-    if (reduced || tier <= 0) { clearImpact(); return; }
+    if (reduced) { clearImpact(); return; }
     if (!running || doc.hidden) return;
     wobbleKnob();
     flashSnapRings(tier);
@@ -581,7 +584,7 @@ function M1(e){
       try { update(); } catch (err) {}
     }, 820);
   }
-  var popEl = null, popObs = null, resizeObs = null;
+  var popEl = null, popObs = null, resizeObs = null, popOpen = false;
 
   function spread(){ var w = track.clientWidth || 236; return Math.max(0, w - 16); }
   function posForIndex(i){
@@ -815,15 +818,23 @@ function M1(e){
   });
 
   /* ---------- popover visibility ---------- */
+  // Context Gear hover-parity: the instant the popover opens (hover on the bottom-bar effort button),
+  // the lever bursts sparks — same trio as a detent landing (recoil + echo rings + zero-gravity sparks).
   function syncOpen(){
     var open = !!(popEl && popEl.getAttribute('data-open') === 'true');
-    if (open){ measure(); startLoop(); }
-    else stopLoop();
+    var wasOpen = popOpen;
+    popOpen = open;
+    if (open){
+      measure();
+      startLoop();
+      if (!wasOpen && !reduced) fireLeverBurstNow(k < 0 ? 0 : k);
+    } else stopLoop();
   }
   function bindPop(){
     var p = root.closest ? root.closest('.dsh-claude-effort-popover') : null;
     if (p === popEl && popObs) return;
     if (popObs){ popObs.disconnect(); popObs = null; }
+    if (p !== popEl) popOpen = false;
     popEl = p;
     if (!p){ stopLoop(); return; }
     popObs = new MutationObserver(function(){ syncOpen(); });

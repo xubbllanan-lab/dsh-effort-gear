@@ -12,12 +12,12 @@ function makeTempDir(t) {
   return dir;
 }
 
-test('versions aligned at 1.3.3 and Auto source files are removed from repository', () => {
-  assert.equal(PLUGIN_VERSION, '1.3.3');
-  assert.equal(PATCH_REV, '1.3.3');
-  assert.equal(REV_MARK, 'EFFORT_GEAR_PLUGIN_REV 1.3.3');
+test('versions aligned at 1.3.4 and Auto source files are removed from repository', () => {
+  assert.equal(PLUGIN_VERSION, '1.3.4');
+  assert.equal(PATCH_REV, '1.3.4');
+  assert.equal(REV_MARK, 'EFFORT_GEAR_PLUGIN_REV 1.3.4');
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.3.3');
+  assert.equal(pkg.version, '1.3.4');
   assert.ok(!pkg.keywords.includes('auto'));
   assert.ok(!JSON.stringify(pkg.scripts).includes('auto.js'));
   assert.ok(!JSON.stringify(pkg.scripts).includes('auto.test'));
@@ -120,7 +120,7 @@ test('real apply() touches neither model service nor step events, retires legacy
   );
   assert.equal(statusCode, 200);
   assert.equal(payload.ok, true);
-  assert.equal(payload.version, '1.3.3');
+  assert.equal(payload.version, '1.3.4');
   assert.equal(payload.mode, 'manual-only');
   assert.equal(payload.auto, false);
   assert.equal(payload.autoSupported, false);
@@ -152,7 +152,7 @@ test('archiveLegacyAutoState is idempotent and non-destructive when state file i
   assert.equal(archiveLegacyAutoState(broken).archived, false, 'second run on already-retired path is a no-op');
 });
 
-test('patchClientFile upgrades rev 1.2.1 build from pristine backup and is idempotent on rev 1.3.3', (t) => {
+test('patchClientFile upgrades rev 1.2.1 build from pristine backup and is idempotent on rev 1.3.4', (t) => {
   const dir = makeTempDir(t);
   const target = path.join(dir, 'client.js');
   const backup = path.join(dir, 'orig.js');
@@ -161,14 +161,14 @@ test('patchClientFile upgrades rev 1.2.1 build from pristine backup and is idemp
   // 1st run patches from pristine
   const r1 = patchClientFile({ target, backup, replacementFile: path.resolve('effort-gear-ui.js') });
   assert.equal(r1.status, 'patched');
-  assert.equal(r1.revision, '1.3.3');
-  // Simulate a stale 1.2.1-style patched target without REV 1.3.3 mark
+  assert.equal(r1.revision, '1.3.4');
+  // Simulate a stale 1.2.1-style patched target without REV 1.3.4 mark
   const stale = fs.readFileSync(target, 'utf8').replace(/EFFORT_GEAR_PLUGIN_REV 1\.3\.\d+/g, 'EFFORT_GEAR_PLUGIN_REV 1.2.1');
   assert.ok(!stale.includes(REV_MARK));
   fs.writeFileSync(target, stale, 'utf8');
   const r2 = patchClientFile({ target, backup, replacementFile: path.resolve('effort-gear-ui.js') });
   assert.equal(r2.status, 'patched');
-  assert.equal(r2.revision, '1.3.3');
+  assert.equal(r2.revision, '1.3.4');
   assert.ok(fs.readFileSync(target, 'utf8').includes(REV_MARK));
   // 3rd run is idempotent
   const r3 = patchClientFile({ target, backup, replacementFile: path.resolve('effort-gear-ui.js') });
@@ -187,4 +187,21 @@ test('buildPatched supports both 0.25 and 0.24 skin layouts without Auto UI', ()
   assert.ok(p24.patched.includes('function z1(e){'));
   assert.ok(p24.patched.includes(REV_MARK));
   assert.ok(!p24.patched.includes('desg-auto'));
+});
+
+test('buildPatched tunes the effort popover hover timers: opens immediately (0ms) and closes at 280ms like Context Gear', () => {
+  const ui = fs.readFileSync(path.resolve('effort-gear-ui.js'), 'utf8');
+  const bundle = 'var c=Ot(()=>{E()},()=>{S()},Ht,la);\nfunction M1(e){}\nfunction jS(e){}\n';
+  const p = buildPatched(bundle, ui);
+  assert.equal(p.hoverTuned, true);
+  assert.ok(p.patched.includes('c=Ot(()=>{E()},()=>{S()},0,280)'), 'effort popover hover timer must be tuned');
+  assert.ok(!p.patched.includes('c=Ot(()=>{E()},()=>{S()},Ht,la)'), 'old 100ms/100ms timer must be gone');
+  // Idempotent if the tune was already applied to the source text
+  const p2 = buildPatched(p.patched.replace(REV_MARK, ''), ui);
+  assert.equal(p2.hoverTuned, true);
+  // Old bundles without the anchor still build (hover tune simply skipped)
+  const p3 = buildPatched('function M1(e){}\nfunction jS(e){}', ui);
+  assert.equal(p3.hoverTuned, false);
+  // UI fires the lever burst when the popover transitions closed -> open
+  assert.ok(ui.includes('if (!wasOpen && !reduced) fireLeverBurstNow(k < 0 ? 0 : k)'));
 });

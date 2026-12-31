@@ -133,10 +133,10 @@ test('stripDotProb integrated over a strip matches target spatial density for si
   assert.ok(nearLeverOn / Math.max(1, nearLeverTotal) >= 0.95, `near-lever occupied rate should be ~1, got ${nearLeverOn / nearLeverTotal}`);
 });
 
-test('UI source draws crisp circles only, solid tier color, per-dot blink with duty=p, continuous clip-path flush to lever, centered labels, rev 1.3.3', () => {
-  assert.equal(PATCH_REV, '1.3.3');
-  assert.ok(REV_MARK.includes('1.3.3'));
-  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.3'));
+test('UI source draws crisp circles only, solid tier color, per-dot blink with duty=p, continuous clip-path flush to lever, centered labels, rev 1.3.4', () => {
+  assert.equal(PATCH_REV, '1.3.4');
+  assert.ok(REV_MARK.includes('1.3.4'));
+  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.4'));
 
   const drawStart = uiSource.indexOf('function drawFrame(');
   const drawEnd = uiSource.indexOf('function spawnImpact', drawStart);
@@ -259,4 +259,34 @@ test('stripBlinkOn: blink duty equals generation probability p (0->100%), per-do
   for (const [hz, t] of [[1, t1], [3.15, t2], [8.4, t3]]) {
     assert.ok(Math.abs(t - 2 * hz) < 0.35, `Hz=${hz}: expected ~${2 * hz} transitions/s, got ${t}`);
   }
+});
+
+test('burstSpecFor: every tier including the lowest lands with sparks, speed spread widens with tier (差速火星子)', () => {
+  // Extract the real BURST_ANCHORS literal + burstSpecFor body from the UI source.
+  const aStart = uiSource.indexOf('var BURST_ANCHORS = [');
+  assert.ok(aStart >= 0);
+  const aEnd = uiSource.indexOf('];', aStart) + 2;
+  const anchors = new Function(`${uiSource.slice(aStart, aEnd)}; return BURST_ANCHORS;`)();
+  const burstSpecFor = new Function('clampN', 'BURST_ANCHORS', 'mixC', extractFn(uiSource, 'burstSpecFor') + '; return burstSpecFor;')(
+    (v, lo, hi) => Math.min(hi, Math.max(lo, v)), anchors, (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
+  for (const n of [1, 2, 3, 4, 5, 6, 7]) {
+    let prevVMax = -Infinity, prevCount = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const s = burstSpecFor(n, i);
+      assert.ok(s, `n=${n} tier ${i} must have a burst spec (lowest tier included)`);
+      assert.ok(s.count >= 12, `n=${n} tier ${i} count too small`);
+      assert.ok(s.vMax / s.vMin >= 3.7, `n=${n} tier ${i} must keep differential spark speeds (~4x): ${s.vMin}..${s.vMax}`);
+      assert.ok(s.vMax >= prevVMax && s.count >= prevCount, `n=${n} tier ${i} burst must not weaken vs lower tiers`);
+      prevVMax = s.vMax; prevCount = s.count;
+    }
+  }
+  // 3-tier mapping lands exactly on the Context Gear anchors 300K / 600K / 1M
+  assert.deepEqual([0, 1, 2].map((i) => burstSpecFor(3, i).count), [12, 32, 64]);
+  // 6-tier: lowest = 300K anchor, highest = 1M anchor
+  assert.equal(burstSpecFor(6, 0).count, 12);
+  assert.equal(burstSpecFor(6, 5).count, 64);
+  // No tier is rejected by the burst entry points anymore
+  assert.ok(!uiSource.includes('function burstSpecFor(n, i){\n    if (i <= 0) return null;'));
+  assert.ok(!uiSource.includes('if (tier <= 0 || reduced){ clearImpact(); return; }'));
+  assert.ok(!uiSource.includes('if (reduced || tier <= 0) { clearImpact(); return; }'));
 });
