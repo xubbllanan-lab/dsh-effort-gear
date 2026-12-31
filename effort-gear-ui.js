@@ -2,11 +2,12 @@
    Round-dot matrix (small circles, 5 rows) clipped continuously to the LEFT of the lever
    via clip-path (zero grey gap next to the lever, atomic with knob translate),
    spatial dot occupancy probability ramping 0% -> 100% from track left to the lever
-   (fixed per-cell spatial hash, constant alpha=1, never blinks with time; solid tier color);
+   (fixed per-cell spatial hash), every occupied dot blinks on/off at the tier's blink Hz
+   (higher tier = faster; solid tier color);
    no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
-  /* EFFORT_GEAR_PLUGIN_REV 1.3.1 */
+  /* EFFORT_GEAR_PLUGIN_REV 1.3.2 */
   var doc = document;
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
   function clampN(v,a,b){ return v<a?a:v>b?b:v; }
@@ -174,6 +175,7 @@ function M1(e){
   var cssW = 0, cssH = 0, lastDpr = 0, startX = 1.5, startY = 4.5, cols = 47, blocks = [];
   var curStyle = null, prevStyle = null, activeTier = 0, fadeStart = -1e9, lastDrawSig = '';
   var lastFrame = 0;
+  var blinkPhase = 0, blinkLast = 0;
   var raf = 0, running = false;
   var dotMask = null, dotMaskW = 0, dotMaskH = 0;
   var mqReduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -187,7 +189,7 @@ function M1(e){
     return clampN((x - leftCx) / span, 0, 1);
   }
   // Spatial occupancy (Context Gear manual-belt rule): fixed per-cell hash compared with p.
-  // Does NOT take phase or time -> never blinks on/off over time; occupied with exact probability p in space.
+  // Pure spatial: occupied with exact probability p in space (which cells exist never changes over time).
   function stripCellOn(r, c, p){
     if (p <= 0) return false;
     if (p >= 1) return true;
@@ -195,6 +197,18 @@ function M1(e){
     x = Math.imul(x ^ (x >>> 13), 1274126177);
     x ^= x >>> 16;
     return ((x >>> 0) / 4294967296) < p;
+  }
+  // Per-dot blink state: square wave with duty 50% evaluated at running cycle count `cyc`
+  // (cycles = accumulated tier blink Hz * dt, so phase stays continuous when the tier/frequency changes).
+  // Each cell has its own fixed phase offset; positions never move, dots only switch on/off in place.
+  function stripBlinkOn(r, c, cyc){
+    var x = (Math.imul(r + 1, 2654435761) + Math.imul(c + 1, 40503) + Math.imul(53, 2246822519)) | 0;
+    x = Math.imul(x ^ (x >>> 15), 2246822519);
+    x ^= x >>> 13;
+    var ph = (x >>> 0) / 4294967296;
+    var w = cyc + ph;
+    w -= Math.floor(w);
+    return w < 0.5;
   }
   // Right edge of the visible strip (track-local px, identical to knob left edge; full track when native Default hides knob).
   function stripClipRight(knobX, cssW, isDefault){
@@ -268,9 +282,20 @@ function M1(e){
     var toSt = curStyle, fromSt = (fadeP < 1 && prevStyle) ? prevStyle : null;
     if (fadeP >= 1) prevStyle = null;
     var colCss = fromSt ? rgbS(mixC(fromSt.color, toSt.color, fadeP)) : rgbS(toSt.color);
-    var sig = String(k) + ':' + String(N) + '|' + cssW + 'x' + cssH + '|' + clipRight.toFixed(2) + '|' + colCss;
-    if (sig === lastDrawSig) return;
-    lastDrawSig = sig;
+    // Blink clock: accumulate cycles from the active tier's Hz (freqForTier: 1.0Hz lowest -> 8.4Hz top).
+    // Reduced-motion: no blinking, every occupied dot stays solid and the static frame cache applies.
+    var blinkHz = toSt.freq || 1;
+    if (reduced){ blinkLast = 0; }
+    else {
+      if (blinkLast > 0) blinkPhase += clampN((now - blinkLast) / 1000, 0, 0.05) * blinkHz;
+      blinkLast = now;
+      if (blinkPhase > 1e6) blinkPhase -= 1e6;
+    }
+    if (reduced){
+      var sig = String(k) + ':' + String(N) + '|' + cssW + 'x' + cssH + '|' + clipRight.toFixed(2) + '|' + colCss;
+      if (sig === lastDrawSig) return;
+      lastDrawSig = sig;
+    }
     ctx.clearRect(0, 0, cssW, cssH);
     // Visible-dot occupancy mask (same transparency rule as Context Gear: impact sparks never draw on visible dot pixels).
     var mw = Math.max(1, Math.ceil(cssW)), mh = Math.max(1, Math.ceil(cssH));
@@ -288,6 +313,7 @@ function M1(e){
       if (bcx - DOT_R >= clipRight) continue;
       var p = stripDotProb(bcx, firstCx, lastCx);
       if (!stripCellOn(b.r, b.c, p)) continue;
+      if (!reduced && !stripBlinkOn(b.r, b.c, blinkPhase)) continue;
       dots.push(bcx, b.y + 1.5);
     }
     var reach = DOT_R + 0.9, reach2 = reach * reach;

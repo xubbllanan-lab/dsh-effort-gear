@@ -133,10 +133,10 @@ test('stripDotProb integrated over a strip matches target spatial density for si
   assert.ok(nearLeverOn / Math.max(1, nearLeverTotal) >= 0.95, `near-lever occupied rate should be ~1, got ${nearLeverOn / nearLeverTotal}`);
 });
 
-test('UI source draws crisp circles only, solid alpha=1, continuous clip-path flush to lever, centered labels, rev 1.3.1', () => {
-  assert.equal(PATCH_REV, '1.3.1');
-  assert.ok(REV_MARK.includes('1.3.1'));
-  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.1'));
+test('UI source draws crisp circles only, solid tier color, per-dot blink, continuous clip-path flush to lever, centered labels, rev 1.3.2', () => {
+  assert.equal(PATCH_REV, '1.3.2');
+  assert.ok(REV_MARK.includes('1.3.2'));
+  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.2'));
 
   const drawStart = uiSource.indexOf('function drawFrame(');
   const drawEnd = uiSource.indexOf('function spawnImpact', drawStart);
@@ -148,8 +148,11 @@ test('UI source draws crisp circles only, solid alpha=1, continuous clip-path fl
   assert.ok(!drawSrc.includes('ctx.rect('), 'must not draw rect() squares');
   assert.ok(drawSrc.includes('stripDotProb(bcx, firstCx, lastCx)'), 'must compute per-slot probability from position');
   assert.ok(drawSrc.includes('lastCx = clipRight'), 'probability ramp must reach 100% right at clipRight (lever left edge)');
-  assert.ok(drawSrc.includes('stripCellOn(b.r, b.c, p)'), 'must use spatial hash occupancy');
-  assert.ok(!drawSrc.includes('dotPulseOn') && !drawSrc.includes('.ph') && !drawSrc.includes('curFreq'), 'drawFrame must not advance time/phase for blinking');
+  assert.ok(drawSrc.includes('stripCellOn(b.r, b.c, p)'), 'spatial occupancy gradient must stay intact');
+  assert.ok(drawSrc.includes('stripBlinkOn(b.r, b.c, blinkPhase)'), 'occupied dots must blink on/off in place');
+  assert.ok(drawSrc.includes('blinkPhase += clampN((now - blinkLast) / 1000, 0, 0.05) * blinkHz'), 'blink clock must accumulate tier Hz * dt for phase continuity');
+  assert.ok(drawSrc.includes('toSt.freq'), 'blink Hz must come from the active tier style');
+  assert.ok(drawSrc.includes('if (!reduced && !stripBlinkOn'), 'reduced-motion keeps dots solid');
   assert.ok(!drawSrc.includes('globalAlpha = dots') && !drawSrc.includes('b.depth'), 'must not draw ghost-alpha depth shading');
 
   // Continuous clip-path synced with knob translate (zero grey seam)
@@ -171,4 +174,66 @@ test('UI source draws crisp circles only, solid alpha=1, continuous clip-path fl
   // Pure manual: no client-side network or Auto pill
   assert.ok(!uiSource.includes('fetch(') && !uiSource.includes('XMLHttpRequest'), 'UI must make zero network calls');
   assert.ok(!uiSource.includes('desg-auto'), 'Auto pill must not exist');
+});
+
+test('freqForTier: blink Hz rises strictly with tier and matches the ladder (1.0Hz lowest -> 8.4Hz top)', () => {
+  const freqForTier = new Function(
+    'clampN',
+    extractFn(uiSource, 'freqForTier') + '; return freqForTier;'
+  )((v, lo, hi) => Math.min(hi, Math.max(lo, v)));
+
+  for (const n of [2, 3, 4, 5, 6, 7]) {
+    let prev = -1;
+    for (let i = 0; i < n; i++) {
+      const f = freqForTier(n, i);
+      assert.ok(f > prev, `n=${n} tier ${i} Hz=${f} must be strictly greater than previous ${prev}`);
+      prev = f;
+    }
+    assert.equal(freqForTier(n, 0), 1.0, `n=${n} lowest tier must be 1.0Hz`);
+    assert.ok(Math.abs(freqForTier(n, n - 1) - 8.4) < 1e-9, `n=${n} top tier must be 8.4Hz`);
+  }
+  // 6-tier ladder numbers (rounded)
+  const six = [0, 1, 2, 3, 4, 5].map((i) => +freqForTier(6, i).toFixed(2));
+  assert.deepEqual(six, [1, 1.84, 3.15, 4.71, 6.48, 8.4]);
+});
+
+test('stripBlinkOn: in-place 50% square-wave blink, per-dot phase spread, toggles exactly at tier Hz, zero position change', () => {
+  const stripBlinkOn = new Function(extractFn(uiSource, 'stripBlinkOn') + '; return stripBlinkOn;')();
+  assert.ok(!/Math\.random|performance|Date\.now/.test(extractFn(uiSource, 'stripBlinkOn')), 'blink wave must be deterministic in cycle count');
+
+  // Over a whole cycle, every cell is on for exactly half the cycle
+  for (const [r, c] of [[0, 0], [2, 7], [4, 40]]) {
+    let on = 0;
+    const steps = 1000;
+    for (let s = 0; s < steps; s++) if (stripBlinkOn(r, c, s / steps)) on++;
+    assert.equal(on, steps / 2, `cell (${r},${c}) duty must be 50%`);
+  }
+
+  // Phases are spread across cells (not all in unison)
+  const onAtZero = [];
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 20; c++) onAtZero.push(stripBlinkOn(r, c, 0));
+  const onFrac = onAtZero.filter(Boolean).length / onAtZero.length;
+  assert.ok(onFrac > 0.4 && onFrac < 0.6, `spatial phase spread should give ~50% on at any instant, got ${onFrac}`);
+
+  // Higher tier Hz => more on/off transitions per second: count transitions over 1s at each ladder Hz
+  const transitions = (hz) => {
+    let t = 0;
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 10; c++) {
+        let prev = stripBlinkOn(r, c, 0);
+        for (let s = 1; s < 1000; s++) {
+          const cur = stripBlinkOn(r, c, (s / 1000) * hz);
+          if (cur !== prev) t++;
+          prev = cur;
+        }
+      }
+    }
+    return t / 50;
+  };
+  const t1 = transitions(1), t2 = transitions(3.15), t3 = transitions(8.4);
+  assert.ok(t1 < t2 && t2 < t3, `transitions/sec must grow with tier Hz: ${t1}, ${t2}, ${t3}`);
+  // One 50% square wave has 2 transitions per cycle
+  for (const [hz, t] of [[1, t1], [3.15, t2], [8.4, t3]]) {
+    assert.ok(Math.abs(t - 2 * hz) < 0.35, `Hz=${hz}: expected ~${2 * hz} transitions/s, got ${t}`);
+  }
 });

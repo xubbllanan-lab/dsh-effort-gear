@@ -12,12 +12,12 @@ function makeTempDir(t) {
   return dir;
 }
 
-test('versions aligned at 1.3.1 and Auto source files are removed from repository', () => {
-  assert.equal(PLUGIN_VERSION, '1.3.1');
-  assert.equal(PATCH_REV, '1.3.1');
-  assert.equal(REV_MARK, 'EFFORT_GEAR_PLUGIN_REV 1.3.1');
+test('versions aligned at 1.3.2 and Auto source files are removed from repository', () => {
+  assert.equal(PLUGIN_VERSION, '1.3.2');
+  assert.equal(PATCH_REV, '1.3.2');
+  assert.equal(REV_MARK, 'EFFORT_GEAR_PLUGIN_REV 1.3.2');
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.3.1');
+  assert.equal(pkg.version, '1.3.2');
   assert.ok(!pkg.keywords.includes('auto'));
   assert.ok(!JSON.stringify(pkg.scripts).includes('auto.js'));
   assert.ok(!JSON.stringify(pkg.scripts).includes('auto.test'));
@@ -120,7 +120,7 @@ test('real apply() touches neither model service nor step events, retires legacy
   );
   assert.equal(statusCode, 200);
   assert.equal(payload.ok, true);
-  assert.equal(payload.version, '1.3.1');
+  assert.equal(payload.version, '1.3.2');
   assert.equal(payload.mode, 'manual-only');
   assert.equal(payload.auto, false);
   assert.equal(payload.autoSupported, false);
@@ -152,7 +152,7 @@ test('archiveLegacyAutoState is idempotent and non-destructive when state file i
   assert.equal(archiveLegacyAutoState(broken).archived, false, 'second run on already-retired path is a no-op');
 });
 
-test('patchClientFile upgrades rev 1.2.1 build from pristine backup and is idempotent on rev 1.3.1', (t) => {
+test('patchClientFile upgrades rev 1.2.1 build from pristine backup and is idempotent on rev 1.3.2', (t) => {
   const dir = makeTempDir(t);
   const target = path.join(dir, 'client.js');
   const backup = path.join(dir, 'orig.js');
@@ -161,14 +161,14 @@ test('patchClientFile upgrades rev 1.2.1 build from pristine backup and is idemp
   // 1st run patches from pristine
   const r1 = patchClientFile({ target, backup, replacementFile: path.resolve('effort-gear-ui.js') });
   assert.equal(r1.status, 'patched');
-  assert.equal(r1.revision, '1.3.1');
-  // Simulate a stale 1.2.1-style patched target without REV 1.3.1 mark
+  assert.equal(r1.revision, '1.3.2');
+  // Simulate a stale 1.2.1-style patched target without REV 1.3.2 mark
   const stale = fs.readFileSync(target, 'utf8').replace(/EFFORT_GEAR_PLUGIN_REV 1\.3\.\d+/g, 'EFFORT_GEAR_PLUGIN_REV 1.2.1');
   assert.ok(!stale.includes(REV_MARK));
   fs.writeFileSync(target, stale, 'utf8');
   const r2 = patchClientFile({ target, backup, replacementFile: path.resolve('effort-gear-ui.js') });
   assert.equal(r2.status, 'patched');
-  assert.equal(r2.revision, '1.3.1');
+  assert.equal(r2.revision, '1.3.2');
   assert.ok(fs.readFileSync(target, 'utf8').includes(REV_MARK));
   // 3rd run is idempotent
   const r3 = patchClientFile({ target, backup, replacementFile: path.resolve('effort-gear-ui.js') });
