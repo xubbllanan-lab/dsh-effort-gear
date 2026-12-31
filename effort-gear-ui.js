@@ -9,7 +9,7 @@
    no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
-  /* EFFORT_GEAR_PLUGIN_REV 1.3.9 */
+  /* EFFORT_GEAR_PLUGIN_REV 1.3.10 */
   var doc = document;
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
   function clampN(v,a,b){ return v<a?a:v>b?b:v; }
@@ -173,7 +173,7 @@ function M1(e){
   /* ---------- round-dot matrix (6 rows, small crisp circles, strictly left of the lever) ---------- */
   var ctx = canvas.getContext ? canvas.getContext('2d') : null;
   var TAU = Math.PI * 2;
-  var SNAP_SMOOTH = 0.9;
+  var DRAG_STEP_PX = 14;
   var COL_STEP = 5.5, ROW_STEP = 4.0, CELL = 3.1, DOT_R = 1.55, ROWS = 6;
   var cssW = 0, cssH = 0, lastDpr = 0, startX = 1.55, startY = 3.5, cols = 47, blocks = [];
   var curStyle = null, prevStyle = null, activeTier = 0, fadeStart = -1e9, lastDrawSig = '';
@@ -570,7 +570,7 @@ function M1(e){
   var E = [], k = -1, N = false, L = false, identity = '', disabled = false;
   var labels = { label:'', faster:'', smarter:'', defaultLabel:'Default', none:'—' };
   var stepBtns = [];
-  var dragging = false, pointerId = null, startClientX = 0, dragMoved = false, dragTarget = -1, trackLeft = 0, knobX = 0;
+  var dragging = false, dragAnchorX = 0, pointerId = null, startClientX = 0, dragMoved = false, dragTarget = -1, trackLeft = 0, knobX = 0;
   var glideRaf = 0, glide = null;
   var pendingIdx = -1, pendingDefault = false, pendingUntil = 0, pendingTimer = 0;
   function clearPending(){
@@ -643,15 +643,7 @@ function M1(e){
     }
     glideRaf = requestAnimationFrame(glideStep);
   }
-  function snapPos(x){
-    if (E.length <= 1) return 0;
-    var span = spread(); if (span <= 0) return 0;
-    var step = span / (E.length - 1);
-    var seg = Math.floor(x / step);
-    if (seg >= E.length - 1) return span;
-    var f = (x - seg * step) / step;
-    return (seg + f - SNAP_SMOOTH * Math.sin(TAU * f) / TAU) * step;
-  }
+
   function nearestIndex(x){
     if (!E.length) return -1;
     if (E.length === 1) return 0;
@@ -758,15 +750,19 @@ function M1(e){
   function onPointerMove(ev){
     if (!dragging || ev.pointerId !== pointerId) return;
     if (!dragMoved && Math.abs(ev.clientX - startClientX) >= 3) dragMoved = true;
-    var raw = clampN(ev.clientX - trackLeft - 8, 0, spread());
-    var ti = nearestIndex(raw);
-    if (ti !== dragTarget){
-      dragTarget = ti;
-      applyTier(ti, false);
+    // Drag-to-step: the knob stays parked on a detent (never follows the pointer). Moving the pointer
+    // left/right by DRAG_STEP_PX snaps to the adjacent tier with a smooth magnetic glide (no teleport).
+    var dx = ev.clientX - dragAnchorX;
+    if (Math.abs(dx) < DRAG_STEP_PX) return;
+    var step = dx > 0 ? 1 : -1;
+    dragAnchorX += step * DRAG_STEP_PX;
+    var next = clampN(dragTarget + step, 0, E.length - 1);
+    if (next !== dragTarget){
+      dragTarget = next;
+      applyTier(next, false);
+      previewHeader(next);
+      glideKnobTo(posForIndex(next), next, true);
     }
-    // Smooth magnetic detent feel while dragging: monotonic warp (no teleport), knob slows and holds near each tier.
-    setKnob(snapPos(raw));
-    previewHeader(dragTarget);
   }
   function finishDrag(ev, cancelled){
     if (!dragging || (ev && ev.pointerId !== undefined && ev.pointerId !== pointerId)) return;
@@ -792,12 +788,13 @@ function M1(e){
     if (ev.button !== undefined && ev.button !== 0) return;
     ev.preventDefault(); ev.stopPropagation();
     measure();
-    dragging = true; pointerId = ev.pointerId; startClientX = ev.clientX; dragMoved = false;
+    dragging = true; pointerId = ev.pointerId; startClientX = ev.clientX; dragAnchorX = ev.clientX; dragMoved = false;
     root.setAttribute('data-dragging', '');
     trackLeft = track.getBoundingClientRect().left;
     var raw = clampN(ev.clientX - trackLeft - 8, 0, spread());
-    dragTarget = nearestIndex(raw);
-    setKnob(snapPos(raw));
+    var onKnob = ev.target && ev.target.closest && ev.target.closest('.dsh-claude-effort-knob');
+    dragTarget = onKnob ? (k >= 0 && k < E.length ? k : 0) : nearestIndex(raw);
+    setKnob(posForIndex(dragTarget));
     previewHeader(dragTarget);
     applyTier(dragTarget, false);
     try { track.setPointerCapture(ev.pointerId); } catch (err) {}

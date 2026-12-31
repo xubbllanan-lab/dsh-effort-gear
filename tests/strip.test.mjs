@@ -133,13 +133,14 @@ test('stripDotProb integrated over a strip matches target spatial density for si
   assert.ok(nearLeverOn / Math.max(1, nearLeverTotal) >= 0.95, `near-lever occupied rate should be ~1, got ${nearLeverOn / nearLeverTotal}`);
 });
 
-test('UI source draws crisp circles only, solid tier color, right->left survival belt clipped flush to lever, centered labels, rev 1.3.9', () => {
-  assert.equal(PATCH_REV, '1.3.9');
-  assert.ok(REV_MARK.includes('1.3.9'));
-  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.9'));
+test('UI source draws crisp circles only, solid tier color, right->left survival belt clipped flush to lever, centered labels, rev 1.3.10', () => {
+  assert.equal(PATCH_REV, '1.3.10');
+  assert.ok(REV_MARK.includes('1.3.10'));
+  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.10'));
   assert.ok(uiSource.includes('ROW_STEP = 4.0, CELL = 3.1, DOT_R = 1.55, ROWS = 6'), 'must use 6-row compact round-dot geometry');
-  assert.ok(uiSource.includes('setKnob(snapPos(raw))'), 'dragging must use smooth magnetic snapPos for clear detent feel');
-  assert.ok(uiSource.includes('var SNAP_SMOOTH = 0.9;'), 'detent magnetic warp must stay monotonic (le < 1) so knob never teleports');
+  assert.ok(uiSource.includes('var DRAG_STEP_PX = 14;'), 'drag-to-step must use a fixed pointer step threshold');
+  assert.ok(uiSource.includes('glideKnobTo(posForIndex(next), next, true)'), 'each drag step must smoothly glide to the adjacent detent');
+  assert.ok(!uiSource.includes('setKnob(snapPos(raw))'), 'knob must not follow the pointer continuously during drag');
 
   const drawStart = uiSource.indexOf('function drawFrame(');
   const drawEnd = uiSource.indexOf('function spawnImpact', drawStart);
