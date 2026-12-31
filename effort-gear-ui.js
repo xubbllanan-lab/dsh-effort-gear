@@ -1,10 +1,12 @@
 /* EFFORT_GEAR_V2 :: replacement for dsh-claude-style's effort popover slider.
-   Round-dot matrix (small circles, 5 rows) clipped strictly to the LEFT of the lever,
-   dot probability ramping 0% -> 100% from the left edge to the lever, pulsing in the selected tier's color;
+   Round-dot matrix (small circles, 5 rows) clipped continuously to the LEFT of the lever
+   via clip-path (zero grey gap next to the lever, atomic with knob translate),
+   spatial dot occupancy probability ramping 0% -> 100% from track left to the lever
+   (fixed per-cell spatial hash, constant alpha=1, never blinks with time; solid tier color);
    no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
-  /* EFFORT_GEAR_PLUGIN_REV 1.3.0 */
+  /* EFFORT_GEAR_PLUGIN_REV 1.3.1 */
   var doc = document;
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
   function clampN(v,a,b){ return v<a?a:v>b?b:v; }
@@ -36,10 +38,10 @@ function M1(e){
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track{position:relative;height:34px;margin-top:2px;cursor:pointer}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track:before{top:50%;height:26px;margin-top:-13px;background:var(--dsw-alias-interactive-bg-hover, rgba(0,0,0,.08))}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-fill,body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-ticks{display:none!important}',
-      'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-matrix{display:block!important;position:absolute;left:0;right:0;top:2px;height:30px;margin-top:0;border-radius:8px;overflow:hidden;background:transparent;pointer-events:none;z-index:1}',
+      'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-matrix{display:block!important;position:absolute;left:0;right:0;top:2px;height:30px;margin-top:0;border-radius:8px;overflow:hidden;background:transparent;pointer-events:none;z-index:1;clip-path:inset(0px 0px 0px 0px);will-change:clip-path}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-effort-gear-canvas{display:block;position:absolute;left:0;top:0;width:100%;height:100%}',
       'body[data-dsh-claude-style] .dsh-effort-gear .desg-impact-canvas{display:block;position:absolute;left:-24px;top:-44px;width:calc(100% + 48px);height:132px;pointer-events:none;z-index:0}',
-      'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-knob{z-index:2;width:16px;height:30px;margin-top:-15px;top:50%;border-radius:5px;background-color:var(--dsw-static-neutral-bluish-00,#fff);box-shadow:0 1px 4px rgba(20,20,19,.30),0 0 0 1px color-mix(in srgb,var(--desg-accent,#4d6bfe) 40%,transparent),0 0 10px color-mix(in srgb,var(--desg-accent,#4d6bfe) 18%,transparent)!important;transition:scale 120ms ease,box-shadow 160ms ease}',
+      'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-knob{z-index:2;left:0;width:16px;height:30px;margin-top:-15px;top:50%;border-radius:5px;background-color:var(--dsw-static-neutral-bluish-00,#fff);box-shadow:0 1px 4px rgba(20,20,19,.30),0 0 0 1px color-mix(in srgb,var(--desg-accent,#4d6bfe) 40%,transparent),0 0 10px color-mix(in srgb,var(--desg-accent,#4d6bfe) 18%,transparent)!important;will-change:translate,scale;transition:scale 120ms ease,box-shadow 160ms ease}',
       'body[data-dsh-claude-style][data-ds-dark-theme] .dsh-effort-gear .dsh-claude-effort-knob{background-color:#f7f8fb;box-shadow:0 1px 5px rgba(0,0,0,.5),0 0 0 1px color-mix(in srgb,var(--desg-accent,#8ea2ff) 48%,transparent),0 0 12px color-mix(in srgb,var(--desg-accent,#8ea2ff) 26%,transparent)!important}',
       'body[data-dsh-claude-style] .dsh-effort-gear[data-dragging] .dsh-claude-effort-knob{scale:1.1;transition:scale 120ms ease,box-shadow 160ms ease}',
       'body[data-dsh-claude-style] .dsh-effort-gear .desg-snap-ring{position:absolute;left:50%;top:50%;width:22px;height:34px;margin-left:-11px;margin-top:-17px;border-radius:9px;box-sizing:border-box;pointer-events:none;opacity:0;border:2px solid transparent}',
@@ -162,7 +164,7 @@ function M1(e){
       for (var j=0; j<burst.colors.length; j++) bcols.push(mixC(burst.colors[j], [255,255,255], 0.16));
       burst = { count:burst.count, distMin:burst.distMin, distSpan:burst.distSpan, vMin:burst.vMin, vMax:burst.vMax, colors:bcols };
     }
-    return { lut:lut, accent:accent, dark:dark, freq:freqForTier(n, idx), burst:burst };
+    return { lut:lut, color:accent, accent:accent, dark:dark, freq:freqForTier(n, idx), burst:burst };
   }
 
   /* ---------- round-dot matrix (5 rows, small crisp circles, strictly left of the lever) ---------- */
@@ -170,39 +172,46 @@ function M1(e){
   var TAU = Math.PI * 2;
   var COL_STEP = 5.5, ROW_STEP = 5.0, CELL = 3, DOT_R = 1.9, ROWS = 5;
   var cssW = 0, cssH = 0, lastDpr = 0, startX = 1.5, startY = 4.5, cols = 47, blocks = [];
-  var curStyle = null, prevStyle = null, activeTier = 0, fadeStart = -1e9;
-  var curFreq = 1.0, targetFreq = 1.0, lastFrame = 0;
+  var curStyle = null, prevStyle = null, activeTier = 0, fadeStart = -1e9, lastDrawSig = '';
+  var lastFrame = 0;
   var raf = 0, running = false;
   var dotMask = null, dotMaskW = 0, dotMaskH = 0;
   var mqReduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   var reduced = !!(mqReduced && mqReduced.matches);
 
   // Pure strip math (unit-tested by extracting these exact function bodies from this file):
-  // Probability of a dot existing at horizontal position x goes linearly from 0 at leftCx to 1 at rightCx.
+  // Spatial dot occupancy probability at horizontal position x ramps linearly from 0 at leftCx to 1 at rightCx (lever left edge).
   function stripDotProb(x, leftCx, rightCx){
     var span = rightCx - leftCx;
     if (span <= 0) return x >= rightCx ? 1 : 0;
     return clampN((x - leftCx) / span, 0, 1);
   }
-  // Binary on/off state for a cell with probability p and phase ph in [0,1).
-  // d = distance to 0.25 is uniform on [0, 0.5], so d < 0.5*p holds with exact probability p.
-  // On returns 1 (drawn fully opaque at tier color depth), off returns -1 (not drawn, zero ghost alpha).
-  function dotPulseOn(ph, p){
-    if (p <= 0) return -1;
-    if (p >= 1) return 1;
-    var d = Math.abs(ph - 0.25);
-    if (d > 0.5) d = 1 - d;
-    return d < 0.5 * p ? 1 : -1;
+  // Spatial occupancy (Context Gear manual-belt rule): fixed per-cell hash compared with p.
+  // Does NOT take phase or time -> never blinks on/off over time; occupied with exact probability p in space.
+  function stripCellOn(r, c, p){
+    if (p <= 0) return false;
+    if (p >= 1) return true;
+    var x = (Math.imul(r + 1, 374761393) + Math.imul(c + 1, 668265263) + Math.imul(132, 2147483647)) | 0;
+    x = Math.imul(x ^ (x >>> 13), 1274126177);
+    x ^= x >>> 16;
+    return ((x >>> 0) / 4294967296) < p;
+  }
+  // Right edge of the visible strip (track-local px, identical to knob left edge; full track when native Default hides knob).
+  function stripClipRight(knobX, cssW, isDefault){
+    var w = Math.max(0, cssW);
+    if (isDefault) return w;
+    return clampN(knobX, 0, w);
   }
 
   function measureCanvas(){
     if (!ctx) return;
     var w = matrix.clientWidth || 236;
     var h = matrix.clientHeight || 30;
-    // Force at least 2x backing store so the Ø2.9px dots stay visibly ROUND on 1x displays.
+    // Force at least 2x backing store so the Ø3.8px dots stay visibly ROUND on 1x displays.
     var dpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
+    syncStripClip();
     if (w === cssW && h === cssH && dpr === lastDpr && blocks.length) return;
-    cssW = w; cssH = h; lastDpr = dpr;
+    cssW = w; cssH = h; lastDpr = dpr; lastDrawSig = '';
     canvas.width = Math.max(1, Math.round(w * dpr));
     canvas.height = Math.max(1, Math.round(h * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -211,19 +220,23 @@ function M1(e){
     cols = Math.max(4, Math.floor((w - CELL) / COL_STEP) + 1);
     var totalW = (cols - 1) * COL_STEP + CELL;
     startX = Math.max(0, (w - totalW) / 2);
-    var prev = blocks; blocks = []; var bi = 0;
+    blocks = [];
     for (var r=0; r<ROWS; r++){
       for (var c=0; c<cols; c++){
-        var p0 = prev[bi];
-        blocks.push({
-          r:r, c:c, x:startX + c*COL_STEP, y:startY + r*ROW_STEP,
-          ph: p0 ? p0.ph : hash01(r, c, 51),
-          depth: 0.78 + 0.22 * hash01(r, c, 77),
-          fj: 0.9 + 0.2 * hash01(r, c, 52)
-        });
-        bi++;
+        blocks.push({ r:r, c:c, x:startX + c*COL_STEP, y:startY + r*ROW_STEP });
       }
     }
+    syncStripClip();
+  }
+
+  // Single source of truth for strip clipping: right edge of visible dots == exact knob left edge
+  // (same formula as knob.style.translate, called atomically wherever knobX changes -> zero grey seam, zero 1-frame lag).
+  function syncStripClip(){
+    if (!matrix || !cssW) return stripClipRight(knobX, cssW || matrix.clientWidth || 0, N);
+    var cr = stripClipRight(knobX, cssW, N);
+    var clipCss = 'inset(0px ' + Math.max(0, cssW - cr).toFixed(2) + 'px 0px 0px)';
+    if (matrix.style.clipPath !== clipCss) matrix.style.clipPath = clipCss;
+    return cr;
   }
 
   function engineSetTier(tier, instant, force){
@@ -236,66 +249,53 @@ function M1(e){
     var next = styleForTier(tier, dark);
     prevStyle = old || null;
     curStyle = next;
-    targetFreq = next.freq;
-    if (instant || !old || (old && old.dark !== next.dark)) { prevStyle = null; fadeStart = -1e9; curFreq = targetFreq; }
+    if (instant || !old || (old && old.dark !== next.dark)) { prevStyle = null; fadeStart = -1e9; }
     else fadeStart = performance.now();
+    lastDrawSig = '';
     root.style.setProperty('--desg-accent', rgbS(next.accent));
-    if (reduced) drawFrame(performance.now());
+    drawFrame(performance.now());
   }
 
   function drawFrame(now){
     if (!ctx || !cssW) return;
     if (curStyle && curStyle.dark !== isDark()){
-      curStyle = styleForTier(activeTier, isDark()); prevStyle = curStyle;
-      fadeStart = -1e9; targetFreq = curStyle.freq; curFreq = targetFreq;
+      curStyle = styleForTier(activeTier, isDark()); prevStyle = null; fadeStart = -1e9;
       root.style.setProperty('--desg-accent', rgbS(curStyle.accent));
     }
-    if (!curStyle) engineSetTier(activeTier, true, true);
-    var dt = lastFrame ? Math.min(0.08, Math.max(0, (now - lastFrame) / 1000)) : 0.016;
-    lastFrame = now;
-    if (reduced) curFreq = targetFreq;
-    else curFreq += (targetFreq - curFreq) * Math.min(1, dt * 12);
+    if (!curStyle) { curStyle = styleForTier(activeTier, isDark()); root.style.setProperty('--desg-accent', rgbS(curStyle.accent)); }
+    var clipRight = syncStripClip();
     var fadeP = reduced ? 1 : clampN((now - fadeStart) / 220, 0, 1);
     var toSt = curStyle, fromSt = (fadeP < 1 && prevStyle) ? prevStyle : null;
     if (fadeP >= 1) prevStyle = null;
+    var colCss = fromSt ? rgbS(mixC(fromSt.color, toSt.color, fadeP)) : rgbS(toSt.color);
+    var sig = String(k) + ':' + String(N) + '|' + cssW + 'x' + cssH + '|' + clipRight.toFixed(2) + '|' + colCss;
+    if (sig === lastDrawSig) return;
+    lastDrawSig = sig;
     ctx.clearRect(0, 0, cssW, cssH);
-    // Visible-dot occupancy mask (same transparency rule as Context Gear: impact sparks never draw on dot pixels).
+    // Visible-dot occupancy mask (same transparency rule as Context Gear: impact sparks never draw on visible dot pixels).
     var mw = Math.max(1, Math.ceil(cssW)), mh = Math.max(1, Math.ceil(cssH));
     if (!dotMask || dotMask.length !== mw * mh) { dotMask = new Uint8Array(mw * mh); dotMaskW = mw; dotMaskH = mh; }
     else dotMask.fill(0);
-    // Strip exists ONLY left of the lever: every dot (center + radius) must end before knobX.
-    var maxX = Math.max(0, knobX - 2);
-    if (maxX < 4) { ctx.globalAlpha = 1; return; }
-    // Strip spans first visible column center -> last visible column center right next to lever,
-    // with per-slot dot probability p(x) ramping linearly from 0 (0%) to 1 (100%).
-    var firstCx = startX + 1.5, lastCx = firstCx;
-    for (var lc = cols - 1; lc >= 0; lc--){
-      var cxTry = startX + 1.5 + lc * COL_STEP;
-      if (cxTry + DOT_R <= maxX) { lastCx = cxTry; break; }
-    }
-    var stepT = reduced ? 0 : dt;
+    // Strip is clipped continuously by CSS clip-path right at clipRight (the lever's left edge).
+    // Dots intersecting [0, clipRight) are drawn; clip-path cuts cleanly at clipRight underneath the opaque knob (zero grey seam).
+    if (clipRight < 0.5) { ctx.globalAlpha = 1; return; }
+    // Spatial probability p ramps linearly from 0% at track-left first column center to 100% at the lever left edge (lastCx = clipRight).
+    var firstCx = startX + 1.5, lastCx = clipRight;
     var dots = [];
     for (var bi=0; bi<blocks.length; bi++){
       var b = blocks[bi];
-      b.ph = (b.ph + curFreq * b.fj * stepT) % 1;
       var bcx = b.x + 1.5;
-      if (bcx + DOT_R > maxX) continue;
+      if (bcx - DOT_R >= clipRight) continue;
       var p = stripDotProb(bcx, firstCx, lastCx);
-      var m = dotPulseOn(b.ph, p);
-      if (m < 0) continue;
-      var intensity = m * b.depth;
-      var alpha = clampN(intensity / 0.22, 0, 1);
-      if (alpha <= 0.01) continue;
-      var ci = Math.max(0, Math.min(127, Math.round(intensity * 127)));
-      var col = toSt.lut[ci];
-      if (fromSt) col = mixC(fromSt.lut[ci], toSt.lut[ci], fadeP);
-      dots.push(bcx, b.y + 1.5, alpha, rgbS(col));
+      if (!stripCellOn(b.r, b.c, p)) continue;
+      dots.push(bcx, b.y + 1.5);
     }
     var reach = DOT_R + 0.9, reach2 = reach * reach;
-    for (var di=0; di<dots.length; di+=4){
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = colCss;
+    for (var di=0; di<dots.length; di+=2){
       var dx0 = dots[di], dy0 = dots[di+1];
-      ctx.globalAlpha = dots[di+2];
-      ctx.fillStyle = dots[di+3];
+      ctx.globalAlpha = 1;
       ctx.beginPath();
       ctx.arc(dx0, dy0, DOT_R, 0, TAU);
       ctx.fill();
@@ -304,6 +304,7 @@ function M1(e){
       for (var my = my0; my <= my1; my++){
         var mdy = (my + 0.5) - dy0, mrow = my * mw;
         for (var mx = mx0; mx <= mx1; mx++){
+          if ((mx + 0.5) >= clipRight) continue;
           var mdx = (mx + 0.5) - dx0;
           if (mdx * mdx + mdy * mdy <= reach2) dotMask[mrow + mx] = 1;
         }
@@ -497,7 +498,7 @@ function M1(e){
   }
   function startLoop(){
     if (running) return;
-    running = true; lastFrame = 0;
+    running = true; lastFrame = 0; lastDrawSig = '';
     if (reduced){ drawFrame(performance.now()); return; }
     if (!raf && !doc.hidden) raf = requestAnimationFrame(tick);
   }
@@ -562,7 +563,7 @@ function M1(e){
   function setKnob(x){
     cancelGlide();
     knobX = clampN(x, 0, spread());
-    knob.style.translate = knobX.toFixed(2) + 'px';
+    knob.style.translate = knobX.toFixed(2) + 'px'; syncStripClip();
     if (reduced) drawFrame(performance.now());
   }
   // Context Gear v0.2.12 magnetic pull-in glide: wall-clock convex ease (far = slow, near detent = fast),
@@ -573,12 +574,12 @@ function M1(e){
     var fromX = knobX;
     var dist = Math.abs(targetX - fromX);
     if (reduced){
-      knobX = targetX; knob.style.translate = knobX.toFixed(2) + 'px'; drawFrame(performance.now());
+      knobX = targetX; knob.style.translate = knobX.toFixed(2) + 'px'; syncStripClip(); drawFrame(performance.now());
       if (pulse) fireLeverBurstNow(tier);
       return;
     }
     if (dist < 0.15){
-      knobX = targetX; knob.style.translate = knobX.toFixed(2) + 'px';
+      knobX = targetX; knob.style.translate = knobX.toFixed(2) + 'px'; syncStripClip();
       if (pulse) fireLeverBurstNow(tier);
       return;
     }
@@ -594,12 +595,12 @@ function M1(e){
     var prog = clampN((now - g.startTs) / g.durMs, 0, 1);
     var eased = 0.28 * prog + 0.72 * prog * prog;
     knobX = g.fromX + (g.targetX - g.fromX) * eased;
-    knob.style.translate = knobX.toFixed(2) + 'px';
+    knob.style.translate = knobX.toFixed(2) + 'px'; syncStripClip();
     if (reduced) drawFrame(now);
     if (prog >= 1){
       glide = null;
       knobX = g.targetX;
-      knob.style.translate = knobX.toFixed(2) + 'px';
+      knob.style.translate = knobX.toFixed(2) + 'px'; syncStripClip();
       if (g.pulse && !g.pulsed){ g.pulsed = true; fireLeverBurstNow(g.tier); }
       return;
     }
@@ -627,12 +628,12 @@ function M1(e){
     }
   }
   function layoutSteps(){
-    var w = track.clientWidth || 236, span = Math.max(0, w - 16), n = E.length;
+    var w = track.clientWidth || 236, n = E.length;
     for (var i=0; i<stepBtns.length; i++){
       var b = stepBtns[i];
-      if (i === 0 && n > 1){ b.style.left = '0px'; b.style.right = 'auto'; b.style.transform = 'none'; }
-      else if (i === n - 1 && n > 1){ b.style.left = 'auto'; b.style.right = '0px'; b.style.transform = 'none'; }
-      else { var cx = 8 + (n > 1 ? i / (n - 1) * span : span / 2); b.style.left = cx + 'px'; b.style.right = 'auto'; b.style.transform = 'translateX(-50%)'; }
+      // Center every step label on its exact lever detent center (knob left + half knob width = posForIndex(i) + 8).
+      var cx = n > 1 ? posForIndex(i) + 8 : w / 2;
+      b.style.left = cx.toFixed(2) + 'px'; b.style.right = 'auto'; b.style.transform = 'translateX(-50%)';
     }
   }
   function renderSteps(){
@@ -850,6 +851,7 @@ function M1(e){
     updateHeader(); updatePressed();
     applyTier(k < 0 ? 0 : k, !dragging && !firstRun);
     if (curStyle && curStyle.dark !== isDark()) applyTier(k < 0 ? 0 : k, true);
+    drawFrame(performance.now());
     bindPop();
     if (root.isConnected) { setTimeout(bindPop, 0); }
   }

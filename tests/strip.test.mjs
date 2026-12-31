@@ -2,111 +2,173 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildPatched, PATCH_REV, REV_MARK } from '../lib/patch.js';
+import { fileURLToPath } from 'node:url';
+import { PATCH_REV, REV_MARK } from '../lib/patch.js';
 
-// Extract an exact named function declaration from a source string using balanced braces.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(__dirname, '..');
+const uiSource = fs.readFileSync(path.join(root, 'effort-gear-ui.js'), 'utf8');
+
 function extractFn(source, name) {
-  const sig = `function ${name}(`;
-  const start = source.indexOf(sig);
-  assert.ok(start >= 0, `function ${name} not found in effort-gear-ui.js`);
-  const open = source.indexOf('{', start);
+  const start = source.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, `function ${name} not found`);
+  const brace = source.indexOf('{', start);
   let depth = 0;
-  for (let i = open; i < source.length; i += 1) {
-    if (source[i] === '{') depth += 1;
+  for (let i = brace; i < source.length; i++) {
+    if (source[i] === '{') depth++;
     else if (source[i] === '}') {
-      depth -= 1;
+      depth--;
       if (depth === 0) return source.slice(start, i + 1);
     }
   }
-  throw new Error(`unterminated function ${name}`);
+  throw new Error(`unclosed function ${name}`);
 }
 
-const uiSource = fs.readFileSync(path.resolve('effort-gear-ui.js'), 'utf8');
-const stripDotProb = new Function('clampN',
-  `${extractFn(uiSource, 'stripDotProb')}; return stripDotProb;`
-)((v, a, b) => (v < a ? a : v > b ? b : v));
-const dotPulseOn = new Function('clampN',
-  `${extractFn(uiSource, 'dotPulseOn')}; return dotPulseOn;`
-)((v, a, b) => (v < a ? a : v > b ? b : v));
+test('stripDotProb ramps linearly from 0% to 100% along strip, and stripClipRight equals lever left edge', () => {
+  const fnBody = extractFn(uiSource, 'stripDotProb') + '\n' + extractFn(uiSource, 'stripClipRight');
+  const { stripDotProb, stripClipRight } = new Function(
+    'clampN',
+    `${fnBody}; return { stripDotProb, stripClipRight };`
+  )((v, lo, hi) => Math.min(hi, Math.max(lo, v)));
 
-// Deterministic high-quality PRNG for reproducible Monte Carlo checks.
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6D2B79F5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-test('stripDotProb: exact 0% at left end, exact 100% at right end, linear in between', () => {
-  const leftCx = 2.5;
-  const rightCx = 125.5;
-  assert.equal(stripDotProb(leftCx, leftCx, rightCx), 0);
-  assert.equal(stripDotProb(rightCx, leftCx, rightCx), 1);
-  assert.equal(stripDotProb(leftCx - 10, leftCx, rightCx), 0);
-  assert.equal(stripDotProb(rightCx + 10, leftCx, rightCx), 1);
-  for (let i = 0; i <= 100; i += 1) {
-    const t = i / 100;
-    const x = leftCx + (rightCx - leftCx) * t;
-    assert.ok(Math.abs(stripDotProb(x, leftCx, rightCx) - t) < 1e-12, `p(${t}) mismatch`);
+  // Left endpoint -> 0, right endpoint -> 1, exact linear interpolation in between
+  assert.equal(stripDotProb(5, 5, 200), 0);
+  assert.equal(stripDotProb(200, 5, 200), 1);
+  assert.equal(stripDotProb(200, 5, 200), 1);
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20;
+    const x = 5 + (200 - 5) * t;
+    assert.ok(Math.abs(stripDotProb(x, 5, 200) - t) < 1e-12);
   }
+  // Monotonic non-decreasing from left to right
+  let prev = -1;
+  for (let x = 0; x <= 236; x += 0.5) {
+    const p = stripDotProb(x, 2.5, 220);
+    assert.ok(p >= prev - 1e-15, `not monotonic at x=${x}`);
+    assert.ok(p >= 0 && p <= 1);
+    prev = p;
+  }
+  // Out-of-range clamped, degenerate span handled safely
+  assert.equal(stripDotProb(0, 2.5, 220), 0);
+  assert.equal(stripDotProb(500, 2.5, 220), 1);
+  assert.equal(stripDotProb(50, 10, 10), 1);
+  assert.equal(stripDotProb(5, 10, 10), 0);
+
+  // stripClipRight: strip ends at exact knob left edge, or full track width when native Default hides knob
+  assert.equal(stripClipRight(220, 236, false), 220);
+  assert.equal(stripClipRight(44, 236, false), 44);
+  assert.equal(stripClipRight(-5, 236, false), 0);
+  assert.equal(stripClipRight(999, 236, false), 236);
+  assert.equal(stripClipRight(88, 236, true), 236);
 });
 
-test('dotPulseOn: empirical drawn probability matches p from 0% to 100% (animated and reduced)', () => {
-  const N = 100000;
-  const rand = mulberry32(20261231);
-  const freqsAnim = [];
-  const freqsReduced = [];
-  for (let pi = 0; pi <= 10; pi += 1) {
-    const p = pi / 10;
-    let onAnim = 0;
-    let onReduced = 0;
-    for (let n = 0; n < N; n += 1) {
-      const ph = rand();
-      const ma = dotPulseOn(ph, p);
-      const mr = dotPulseOn(ph, p);
-      // On returns m=1 -> alpha = 1 * depth / 0.22 = 1 (fully opaque); off returns -1 (not drawn).
-      if (ma >= 0) onAnim += 1;
-      if (mr === 1) onReduced += 1;
+test('stripCellOn uses fixed spatial hash: exact occupancy probability p in space, zero temporal blinking', () => {
+  const cellFn = extractFn(uiSource, 'stripCellOn');
+  const stripCellOn = new Function(`${cellFn}; return stripCellOn;`)();
+
+  // Source must not depend on time, phase, or Math.random (Context Gear spatial-occupancy rule)
+  assert.ok(!/Math\.random|performance|Date\.now|\bph\b|\btime\b|\bnow\b/i.test(cellFn), `stripCellOn must be pure spatial: ${cellFn}`);
+
+  // Extremes: p=0 never occupies, p=1 always occupies (solid fill right next to lever)
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5000; c++) {
+      assert.equal(stripCellOn(r, c, 0), false);
+      assert.equal(stripCellOn(r, c, 1), true);
     }
-    const fa = onAnim / N;
-    const fr = onReduced / N;
-    freqsAnim.push(fa);
-    freqsReduced.push(fr);
-    assert.ok(Math.abs(fa - p) <= 0.01, `animated p=${p}: empirical=${fa.toFixed(4)}`);
-    assert.ok(Math.abs(fr - p) <= 0.01, `reduced p=${p}: empirical=${fr.toFixed(4)}`);
   }
-  assert.equal(freqsAnim[0], 0, 'leftmost 0% must draw zero dots');
-  assert.equal(freqsAnim[10], 1, 'rightmost 100% must draw all dots');
-  for (let i = 1; i < freqsAnim.length; i += 1) {
-    assert.ok(freqsAnim[i] > freqsAnim[i - 1], 'animated probability must strictly increase left to right');
-    assert.ok(freqsReduced[i] > freqsReduced[i - 1], 'reduced probability must strictly increase left to right');
+
+  // Empirical spatial density converges to p across 50,000 cells per p
+  for (const p of [0.05, 0.15, 0.3, 0.5, 0.7, 0.85, 0.95]) {
+    let hit = 0, total = 0;
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 10000; c++) {
+        total++;
+        if (stripCellOn(r, c, p)) hit++;
+      }
+    }
+    const rate = hit / total;
+    assert.ok(Math.abs(rate - p) < 0.012, `p=${p} observed spatial rate ${rate}`);
+  }
+
+  // Deterministic over repeated evaluations (time passing does NOT flip any cell on/off) and monotone in p
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 200; c++) {
+      const first = stripCellOn(r, c, 0.5);
+      for (let k = 0; k < 500; k++) {
+        assert.equal(stripCellOn(r, c, 0.5), first, `cell (${r},${c}) changed over repeated evaluation`);
+      }
+      if (stripCellOn(r, c, 0.2)) assert.ok(stripCellOn(r, c, 0.8), 'nested occupancy monotonicity violated');
+    }
   }
 });
 
-test('dotPulseOn: rightmost slot stays 100% solid (m=1) and leftmost never draws across all phases', () => {
-  for (let i = 0; i < 10000; i += 1) {
-    const ph = i / 10000;
-    assert.equal(dotPulseOn(ph, 1), 1);
-    assert.equal(dotPulseOn(ph, 0), -1);
+test('stripDotProb integrated over a strip matches target spatial density for simulated strip columns', () => {
+  const { stripDotProb, stripCellOn } = new Function(
+    'clampN',
+    extractFn(uiSource, 'stripDotProb') + '\n' + extractFn(uiSource, 'stripCellOn') + '; return { stripDotProb, stripCellOn };'
+  )((v, lo, hi) => Math.min(hi, Math.max(lo, v)));
+
+  // Simulate the real 5-row column grid (COL_STEP=5.5, cssW=236) across many lever positions.
+  // Empirical occupancy rate must match the theoretical average p of those exact cells.
+  let totalOcc = 0, totalSlots = 0, sumTheoP = 0;
+  let nearLeverOn = 0, nearLeverTotal = 0, nearLeverSumP = 0;
+  const startX = 1, firstCx = startX + 1.5;
+  for (const knobX of [44, 72.8, 101.6, 130.4, 159.2, 188, 220]) {
+    const lastCx = knobX;
+    for (let c = 0; c < 43; c++) {
+      const bcx = startX + 1.5 + c * 5.5;
+      if (bcx - 1.9 >= knobX) continue;
+      const p = stripDotProb(bcx, firstCx, lastCx);
+      for (let r = 0; r < 5; r++) {
+        totalSlots++; sumTheoP += p;
+        if (stripCellOn(r, c, p)) totalOcc++;
+        // Columns whose centers sit within 4px of the lever left edge must be essentially 100% occupied
+        if (bcx >= lastCx - 4) { nearLeverTotal++; nearLeverSumP += p; if (stripCellOn(r, c, p)) nearLeverOn++; }
+      }
+    }
   }
+  const theoMean = sumTheoP / totalSlots, empMean = totalOcc / totalSlots;
+  assert.ok(Math.abs(empMean - theoMean) < 0.03, `empirical mean density ${empMean} should match theoretical mean p ${theoMean}`);
+  assert.ok(nearLeverSumP / Math.max(1, nearLeverTotal) >= 0.98, 'near-lever theoretical p should be >= 0.98');
+  assert.ok(nearLeverOn / Math.max(1, nearLeverTotal) >= 0.95, `near-lever occupied rate should be ~1, got ${nearLeverOn / nearLeverTotal}`);
 });
 
-test('strip canvas uses only round ctx.arc (no fillRect squares) and patch carries rev ' + PATCH_REV, () => {
-  const stripSection = uiSource.slice(uiSource.indexOf('function drawFrame('), uiSource.indexOf('function spawnImpact('));
-  assert.ok(stripSection.includes('ctx.arc(dx0, dy0, DOT_R, 0, TAU)'), 'round arc drawing missing');
-  assert.ok(!stripSection.includes('ctx.fillRect('), 'square fillRect found in strip drawing');
-  assert.ok(stripSection.includes('stripDotProb(bcx, firstCx, lastCx)'), 'linear probability ramp not wired into drawFrame');
-  assert.equal(PATCH_REV, '1.3.0');
-  assert.equal(REV_MARK, 'EFFORT_GEAR_PLUGIN_REV 1.3.0');
+test('UI source draws crisp circles only, solid alpha=1, continuous clip-path flush to lever, centered labels, rev 1.3.1', () => {
+  assert.equal(PATCH_REV, '1.3.1');
+  assert.ok(REV_MARK.includes('1.3.1'));
+  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.1'));
 
-  const pristine = 'function M1(e){return "orig-effort";}\nfunction jS(e){return "orig-next";}\n';
-  const rawReplacement = uiSource;
-  const { patched, flavor } = buildPatched(pristine, rawReplacement);
-  assert.equal(flavor, '025');
-  assert.ok(patched.includes(REV_MARK));
-  assert.ok(patched.includes('function stripDotProb('));
-  assert.ok(patched.includes('function jS(e){return "orig-next";}'));
+  const drawStart = uiSource.indexOf('function drawFrame(');
+  const drawEnd = uiSource.indexOf('function spawnImpact', drawStart);
+  assert.ok(drawStart >= 0 && drawEnd > drawStart);
+  const drawSrc = uiSource.slice(drawStart, drawEnd);
+
+  assert.ok(drawSrc.includes('ctx.arc(dx0, dy0, DOT_R, 0, TAU)'), 'must draw arc() circles');
+  assert.ok(!drawSrc.includes('ctx.fillRect('), 'must not draw fillRect squares');
+  assert.ok(!drawSrc.includes('ctx.rect('), 'must not draw rect() squares');
+  assert.ok(drawSrc.includes('stripDotProb(bcx, firstCx, lastCx)'), 'must compute per-slot probability from position');
+  assert.ok(drawSrc.includes('lastCx = clipRight'), 'probability ramp must reach 100% right at clipRight (lever left edge)');
+  assert.ok(drawSrc.includes('stripCellOn(b.r, b.c, p)'), 'must use spatial hash occupancy');
+  assert.ok(!drawSrc.includes('dotPulseOn') && !drawSrc.includes('.ph') && !drawSrc.includes('curFreq'), 'drawFrame must not advance time/phase for blinking');
+  assert.ok(!drawSrc.includes('globalAlpha = dots') && !drawSrc.includes('b.depth'), 'must not draw ghost-alpha depth shading');
+
+  // Continuous clip-path synced with knob translate (zero grey seam)
+  const clipFn = extractFn(uiSource, 'syncStripClip');
+  assert.ok(clipFn.includes('stripClipRight(knobX, cssW, N)') && clipFn.includes('matrix.style.clipPath'));
+  const setKnobFn = extractFn(uiSource, 'setKnob');
+  assert.ok(setKnobFn.includes('syncStripClip()'), 'setKnob must sync clip-path');
+  const glideSrc = extractFn(uiSource, 'glideStep');
+  assert.ok(glideSrc.split('syncStripClip()').length >= 3, 'glideStep must sync clip-path at every glide frame');
+
+  // Labels centered under their exact lever detent positions
+  const layoutFn = extractFn(uiSource, 'layoutSteps');
+  assert.ok(layoutFn.includes('posForIndex(i) + 8') && layoutFn.includes("b.style.transform = 'translateX(-50%)'"), 'labels must center on knob detent centers');
+
+  // No left-flying rocket / trail / flight remnants in UI code
+  for (const bad of ['flyOff', 'endFlight', 'startTrail', 'spawnTrailDot', 'desg-flyer', 'desg-trail-canvas', 'flashRockets']) {
+    assert.ok(!uiSource.includes(bad), `forbidden left-fly/trail token present: ${bad}`);
+  }
+  // Pure manual: no client-side network or Auto pill
+  assert.ok(!uiSource.includes('fetch(') && !uiSource.includes('XMLHttpRequest'), 'UI must make zero network calls');
+  assert.ok(!uiSource.includes('desg-auto'), 'Auto pill must not exist');
 });
