@@ -9,7 +9,7 @@
    no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
-  /* EFFORT_GEAR_PLUGIN_REV 1.3.8 */
+  /* EFFORT_GEAR_PLUGIN_REV 1.3.9 */
   var doc = document;
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
   function clampN(v,a,b){ return v<a?a:v>b?b:v; }
@@ -173,6 +173,7 @@ function M1(e){
   /* ---------- round-dot matrix (6 rows, small crisp circles, strictly left of the lever) ---------- */
   var ctx = canvas.getContext ? canvas.getContext('2d') : null;
   var TAU = Math.PI * 2;
+  var SNAP_SMOOTH = 0.9;
   var COL_STEP = 5.5, ROW_STEP = 4.0, CELL = 3.1, DOT_R = 1.55, ROWS = 6;
   var cssW = 0, cssH = 0, lastDpr = 0, startX = 1.55, startY = 3.5, cols = 47, blocks = [];
   var curStyle = null, prevStyle = null, activeTier = 0, fadeStart = -1e9, lastDrawSig = '';
@@ -649,8 +650,7 @@ function M1(e){
     var seg = Math.floor(x / step);
     if (seg >= E.length - 1) return span;
     var f = (x - seg * step) / step;
-    var le = 0.8;
-    return (seg + f - le * Math.sin(TAU * f) / TAU) * step;
+    return (seg + f - SNAP_SMOOTH * Math.sin(TAU * f) / TAU) * step;
   }
   function nearestIndex(x){
     if (!E.length) return -1;
@@ -764,7 +764,8 @@ function M1(e){
       dragTarget = ti;
       applyTier(ti, false);
     }
-    setKnob(raw);
+    // Smooth magnetic detent feel while dragging: monotonic warp (no teleport), knob slows and holds near each tier.
+    setKnob(snapPos(raw));
     previewHeader(dragTarget);
   }
   function finishDrag(ev, cancelled){
@@ -796,7 +797,7 @@ function M1(e){
     trackLeft = track.getBoundingClientRect().left;
     var raw = clampN(ev.clientX - trackLeft - 8, 0, spread());
     dragTarget = nearestIndex(raw);
-    setKnob(raw);
+    setKnob(snapPos(raw));
     previewHeader(dragTarget);
     applyTier(dragTarget, false);
     try { track.setPointerCapture(ev.pointerId); } catch (err) {}
