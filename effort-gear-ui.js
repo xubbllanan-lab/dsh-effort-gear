@@ -9,9 +9,243 @@
    no left-flying rocket / squares / trail.
    Lever landing uses the same zero-gravity impact sparks + echo rings as Context Gear. */
 function M1(e){
-  /* EFFORT_GEAR_PLUGIN_REV 1.3.18 */
+  /* EFFORT_GEAR_PLUGIN_REV 1.3.20 */
   var win = window;
   var doc = document;
+  hsfInstall();
+  /* ---------- session-panel :has() click-jank fixer (installed once per window) ---------- */
+  // Clicking a session-panel section toggles :empty inside its slot list. SessionPanel.module.css
+  // decides visibility/merged-spacing/grip of sections with :has() and `:nth-child(n+2 of S)`
+  // selectors, which makes Blink re-evaluate them for every element in the document on each
+  // toggle (~25x slower than baseline on large sessions). This fixer removes those three rules
+  // and mirrors them with plain attribute selectors whose tokens are recomputed from DOM
+  // structure whenever the panel subtree mutates:
+  //   hide   : section:not(:has(activities)) / :has(only-child:empty) ... -> display:none
+  //   merged : section:nth-child(n+2 of S)          -> border-top / margin-top / padding-top
+  //   grip   : section:nth-last-child(n+2 of S&grip) -> --section-grip-* / --section-trailing-*
+  // The host stylesheet is re-hijacked if its <style> node is reloaded/replaced.
+  function hsfInstall(){
+    if (win.__dshHasFixInstalled) return;
+    win.__dshHasFixInstalled = true;
+    var HF = win.__dshHasFix = { prefix: null, rulesRemoved: 0, installedAt: Date.now(), syncCount: 0, revision: '1.3.20' };
+    var STYLE_ID = 'dsh-hasfix-sp';
+    var prefix = null;
+    var mo = null, headMo = null, styleMo = null, bootTimer = 0, recheckTimer = 0, retries = 0, scheduled = false;
+
+    function sheetHint(ss){
+      try {
+        var o = ss.ownerNode;
+        if (!o || !o.getAttribute) return '';
+        return (o.getAttribute('data-plugin') || '') + '|' + (o.getAttribute('data-path') || '');
+      } catch (err) { return ''; }
+    }
+
+    function classify(sel, style, pf){
+      if (sel.indexOf('_section:not(:has(') !== -1) return 'h';
+      if (sel.indexOf('_section:nth-child(n+2 of') !== -1) return 's';
+      if (sel.indexOf('_section:nth-last-child(n+2 of') !== -1) return 'g';
+      // Blink serializes the host's `:nth-child(n+2 of <:is(:has(...))>)` section rules as
+      // `:not(*)` because the `of` selector cannot be serialized back. Recognise by declaration.
+      if (sel === '.' + pf + '_section:not(*)' && style){
+        if (String(style.getPropertyValue('border-top')).indexOf('--dsw-alias-border-l2') !== -1) return 's';
+        if (style.getPropertyValue('--section-grip-cursor') === 'grab') return 'g';
+      }
+      return null;
+    }
+
+    function scanTargets(){
+      var sheets = doc.styleSheets;
+      var all = [], core = [];
+      for (var si = 0; si < sheets.length; si++){
+        var ss = sheets[si], rules;
+        try { rules = ss.cssRules; } catch (err) { continue; }
+        if (!rules) continue;
+        var hint = sheetHint(ss);
+        var isCore = hint.indexOf('session-panel') !== -1 && hint.indexOf('SessionPanel.module.css') !== -1;
+        for (var ri = 0; ri < rules.length; ri++){
+          var r = rules[ri];
+          var sel = r.selectorText || '';
+          if (sel.indexOf('_section') === -1) continue;
+          var m = /\.([A-Za-z0-9_-]+)_section(?=[:\s.{]|$)/.exec(sel);
+          if (!m) continue;
+          var pf = m[1];
+          var kind = classify(sel, r.style, pf);
+          if (!kind) continue;
+          var t = { ss: ss, idx: ri, kind: kind, prefix: pf, node: (ss.ownerNode || null) };
+          all.push(t);
+          if (isCore) core.push(t);
+        }
+      }
+      return core.length ? core : all;
+    }
+
+    function ensureStyle(){
+      var p = '.' + prefix + '_section';
+      // :where() keeps the host selector's (0,1,0) specificity so the cascade result is unchanged.
+      var css = p + ':where([data-dsh-sp~="h"]){display:none}' +
+        p + ':where([data-dsh-sp~="s"]){border-top:.5px solid var(--dsw-alias-border-l2);margin-top:2px;padding-top:8px}' +
+        p + ':where([data-dsh-sp~="g"]){--section-grip-cursor:grab;--section-grip-opacity:1;--section-grip-pointer-events:auto;--section-trailing-visibility:hidden}';
+      var st = doc.getElementById(STYLE_ID);
+      if (!st){
+        st = doc.createElement('style');
+        st.id = STYLE_ID;
+        (doc.head || doc.documentElement).appendChild(st);
+      }
+      if (st.textContent !== css) st.textContent = css;
+    }
+
+    function watchHostNodes(nodes){
+      if (styleMo){ styleMo.disconnect(); styleMo = null; }
+      if (!win.MutationObserver || !nodes.length) return;
+      styleMo = new MutationObserver(function(){
+        if (recheckTimer) return;
+        recheckTimer = win.setTimeout(function(){ recheckTimer = 0; boot(); }, 80);
+      });
+      for (var i = 0; i < nodes.length; i++){
+        try { styleMo.observe(nodes[i], { childList: true, subtree: true, characterData: true }); } catch (err) {}
+      }
+    }
+
+    function hijack(){
+      var targets = scanTargets();
+      if (!targets.length) return false;
+      var pf = null, i, j;
+      for (i = 0; i < targets.length; i++){ if (targets[i].kind === 'h'){ pf = targets[i].prefix; break; } }
+      if (!pf) pf = targets[0].prefix;
+      prefix = pf; HF.prefix = pf;
+      var groups = [], nodes = [];
+      for (i = 0; i < targets.length; i++){
+        var t = targets[i];
+        if (t.prefix !== pf) continue;
+        if (t.node && nodes.indexOf(t.node) === -1) nodes.push(t.node);
+        var g = null;
+        for (j = 0; j < groups.length; j++){ if (groups[j].ss === t.ss){ g = groups[j]; break; } }
+        if (!g){ g = { ss: t.ss, idxs: [] }; groups.push(g); }
+        g.idxs.push(t.idx);
+      }
+      var removed = 0;
+      for (i = 0; i < groups.length; i++){
+        var idxs = groups[i].idxs;
+        idxs.sort(function(a, b){ return b - a; });
+        for (j = 0; j < idxs.length; j++){
+          try { groups[i].ss.deleteRule(idxs[j]); removed++; } catch (err) {}
+        }
+      }
+      if (!removed) return false;
+      HF.rulesRemoved += removed;
+      HF.hijackedAt = Date.now();
+      watchHostNodes(nodes);
+      ensureStyle();
+      syncNow();
+      return true;
+    }
+
+    function setTokens(sec, tokens){
+      var v = tokens.join(' ');
+      if ((sec.getAttribute('data-dsh-sp') || '') !== v){
+        if (v) sec.setAttribute('data-dsh-sp', v); else sec.removeAttribute('data-dsh-sp');
+      }
+    }
+
+    function syncNow(){
+      HF.syncCount++;
+      if (!prefix) return;
+      var C = function(x){ return prefix + '_' + x; };
+      var secs = doc.querySelectorAll('.' + C('section'));
+      if (!secs.length) return;
+      var st = [], i;
+      for (i = 0; i < secs.length; i++){
+        var sec = secs[i];
+        var body = sec.querySelector(':scope > .' + C('body'));
+        var q = function(sel){ return !!body && !!body.querySelector(sel); };
+        var A = q(':scope > [data-session-panel-activities]');
+        var B = q(':scope > [data-slot] > :not([data-slot-item]:empty)');
+        var C1 = q(':scope > [data-slot] > * > [data-slot]:only-child:empty');
+        var D = q(':scope > [data-slot] > * > [data-slot]:only-child > [data-slot-item]:empty');
+        var E = q(':scope > [data-slot] > * > [data-slot] > :not([data-slot-item]:empty)');
+        var head = sec.querySelector(':scope > .' + C('head'));
+        var hasGrip = !!head && !!head.querySelector(':scope > .' + C('grip'));
+        var M = A || (B && !C1 && !(D && !E));
+        var hide = (!A && !B) || C1 || (D && !E);
+        st.push({ el: sec, parent: sec.parentElement, M: M, G: hasGrip && M, hide: hide, s: false, g: false });
+      }
+      var groups = new Map();
+      for (i = 0; i < st.length; i++){
+        var arr = groups.get(st[i].parent);
+        if (!arr){ arr = []; groups.set(st[i].parent, arr); }
+        arr.push(i);
+      }
+      groups.forEach(function(list){
+        // `:nth-child(n+2 of T)` -> a matching section with at least one matching sibling before it.
+        // `:nth-last-child(n+2 of U)` -> a matching section with at least one matching sibling after it.
+        var c = 0, cg = 0, z, x, y;
+        for (z = 0; z < list.length; z++){
+          x = st[list[z]];
+          if (x.M){ if (c > 0) x.s = true; c++; }
+          if (x.G){ if (cg > 0) x.g = true; cg++; }
+        }
+        cg = 0;
+        for (z = list.length - 1; z >= 0; z--){ y = st[list[z]]; if (y.G){ if (cg > 0) y.g = true; cg++; } }
+      });
+      for (i = 0; i < st.length; i++){
+        var toks = [];
+        if (st[i].hide) toks.push('h');
+        if (st[i].s) toks.push('s');
+        if (st[i].g) toks.push('g');
+        setTokens(st[i].el, toks);
+      }
+    }
+
+    function schedule(){
+      if (scheduled) return;
+      scheduled = true;
+      if (win.requestAnimationFrame){
+        win.requestAnimationFrame(function(){ scheduled = false; syncNow(); });
+      } else {
+        Promise.resolve().then(function(){ scheduled = false; syncNow(); });
+      }
+    }
+
+    function attachBodyObs(){
+      if (mo || !doc.body) return;
+      mo = new MutationObserver(function(){ schedule(); });
+      mo.observe(doc.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class', 'data-slot', 'data-slot-item', 'data-session-panel-activities', 'data-section-collapsed']
+      });
+      if (prefix) syncNow();
+    }
+
+    function watchHead(){
+      if (headMo) return;
+      var head = doc.head || doc.documentElement;
+      if (!head) return;
+      headMo = new MutationObserver(function(){
+        if (recheckTimer) return;
+        recheckTimer = win.setTimeout(function(){ recheckTimer = 0; boot(); }, 80);
+      });
+      headMo.observe(head, { childList: true });
+    }
+
+    function boot(){
+      bootTimer = 0;
+      watchHead();
+      attachBodyObs();
+      if (hijack()) return;
+      if (!HF.rulesRemoved && retries < 48){ retries++; bootTimer = win.setTimeout(boot, 250); }
+    }
+
+    HF.sync = function(){ syncNow(); };
+    HF.rescan = function(){ return hijack(); };
+
+    if (doc.body) boot();
+    else {
+      doc.addEventListener('DOMContentLoaded', boot, { once: true });
+      bootTimer = win.setTimeout(boot, 250);
+    }
+  }
   function ce(tag, cls){ var n = doc.createElement(tag); if (cls) n.className = cls; return n; }
   function clampN(v,a,b){ return v<a?a:v>b?b:v; }
   function mixC(a,b,t){ return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]; }
@@ -28,7 +262,7 @@ function M1(e){
   }
 
   /* ---------- style injection ---------- */
-  var DESG_UI_REV = '1.3.18';
+  var DESG_UI_REV = '1.3.20';
   // Use native OS hand cursor via CSS cursor:pointer (system link-hand cursor, no custom images).
   function clearGlobalGrabbingCursor(){
     try { if (doc.documentElement) doc.documentElement.removeAttribute('data-dsh-effort-grabbing'); } catch (err) {}
@@ -44,6 +278,7 @@ function M1(e){
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-ends{margin-top:0}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track{position:relative;height:34px;margin-top:2px;touch-action:none}',
       '.dsh-effort-gear .dsh-claude-effort-track,.dsh-effort-gear .dsh-claude-effort-track *{cursor:pointer!important}',
+      'body[data-dsh-claude-style] .dsh-effort-gear.desg-css-glide .dsh-claude-effort-knob{transition:translate var(--desg-glide-dur,140ms) cubic-bezier(.22,1,.36,1),scale .12s,box-shadow .16s!important;will-change:translate}',
       ':root[data-dsh-effort-grabbing],:root[data-dsh-effort-grabbing] body,:root[data-dsh-effort-grabbing] body *{cursor:pointer!important}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-track:before{top:50%;height:26px;margin-top:-13px;background:var(--dsw-alias-interactive-bg-hover, rgba(0,0,0,.08))}',
       'body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-fill,body[data-dsh-claude-style] .dsh-effort-gear .dsh-claude-effort-ticks{display:none!important}',
@@ -292,7 +527,15 @@ function M1(e){
       root.style.setProperty('--desg-accent', rgbS(curStyle.accent));
     }
     if (!curStyle) { curStyle = styleForTier(activeTier, isDark()); root.style.setProperty('--desg-accent', rgbS(curStyle.accent)); }
-    var clipRight = syncStripClip();
+    var clipRight;
+    if (cssGlideAnim && !reduced && now - cssGlideAnim.startTs < cssGlideAnim.durMs){
+      clipRight = stripClipRight(cssGlideCurrentX(now), cssW, N);
+      var openClip = 'inset(0px 0px 0px 0px)';
+      if (matrix && matrix.style.clipPath !== openClip) matrix.style.clipPath = openClip;
+    } else {
+      if (cssGlideAnim) cssGlideAnim = null;
+      clipRight = syncStripClip();
+    }
     // Tier change transition (320ms smoothstep): color blends old->new AND belt speed eases old->new,
     // so switching detents never snaps the dot motion or color; position stays continuous (scrollPx is integrated).
     var STRIP_TRANSITION_MS = 320;
@@ -564,6 +807,9 @@ function M1(e){
     running = false;
     if (raf){ cancelAnimationFrame(raf); raf = 0; }
     cancelGlide();
+    if (cssGlideTimer){ clearTimeout(cssGlideTimer); cssGlideTimer = 0; }
+    cssGlideAnim = null;
+    root.classList.remove('desg-css-glide');
     clearImpact();
     var oldRings = knob.querySelectorAll('.desg-snap-ring');
     for (var i=0; i<oldRings.length; i++) oldRings[i].parentNode.removeChild(oldRings[i]);
@@ -593,20 +839,36 @@ function M1(e){
   var stepBtns = [];
   var drag = null, knobX = 0, lastKnobCss = '', lastAppliedSig = '';
   var glideRaf = 0, glide = null;
-  var pendingIdx = -1, pendingDefault = false, pendingUntil = 0, pendingTimer = 0;
+  var pendingIdx = -1, pendingDefault = false, pendingUntil = 0, pendingTimer = 0, pendingId = null, pendingRetryTimer = 0;
+  var cssGlideTimer = 0, commitTimer = 0, commitVal = null, cssGlideAnim = null;
   function clearPending(){
-    pendingIdx = -1; pendingDefault = false; pendingUntil = 0;
+    pendingIdx = -1; pendingDefault = false; pendingUntil = 0; pendingId = null;
     if (pendingTimer){ clearTimeout(pendingTimer); pendingTimer = 0; }
+    if (pendingRetryTimer){ clearTimeout(pendingRetryTimer); pendingRetryTimer = 0; }
+  }
+  // Fire onPick once right after the 140ms CSS glide settles (~150ms); no extra state machine.
+  function scheduleCommit(val){
+    if (commitTimer){ clearTimeout(commitTimer); commitTimer = 0; }
+    commitVal = val;
+    commitTimer = setTimeout(function(){
+      commitTimer = 0;
+      var v = commitVal; commitVal = null;
+      try { e.onPick(v); } catch (err) {}
+    }, 150);
   }
   function markPending(idx, isDefault){
     clearPending();
     pendingIdx = idx; pendingDefault = !!isDefault;
-    pendingUntil = performance.now() + 800;
+    pendingId = (!pendingDefault && E[idx]) ? E[idx].id : null;
+    // Align with native skin M1 (12s window): host reasoningEffort changes settle asynchronously over seconds.
+    // Never auto-resend onPick (that piles duplicate host select requests and causes sustained layout thrashing).
+    pendingUntil = performance.now() + 12000;
     pendingTimer = setTimeout(function(){
-      pendingTimer = 0; pendingIdx = -1; pendingUntil = 0;
+      pendingTimer = 0; clearPending();
       try { update(); } catch (err) {}
-    }, 820);
+    }, 12050);
   }
+
   var popEl = null, popObs = null, resizeObs = null, popOpen = false;
 
   function spread(){ var w = track.clientWidth || 236; return Math.max(0, w - 16); }
@@ -618,42 +880,95 @@ function M1(e){
     if (glideRaf){ cancelAnimationFrame(glideRaf); glideRaf = 0; }
     glide = null;
   }
+  // Pure-math cubic-bezier(.22,1,.36,1) matching the knob CSS transition curve: Canvas dots stay glued to knob without clip-path transitions.
+  function cssBezierY(x1, y1, x2, y2, x){
+    if (x <= 0) return 0; if (x >= 1) return 1;
+    var s = x;
+    for (var i=0; i<8; i++){
+      var u = 1 - s;
+      var bx = 3*u*u*s*x1 + 3*u*s*s*x2 + s*s*s - x;
+      if (Math.abs(bx) < 1e-7) break;
+      var d = 3*u*u*x1 + 6*u*s*(x2 - x1) + 3*s*s*(1 - x2);
+      if (Math.abs(d) < 1e-6) break;
+      s = clampN(s - bx / d, 0, 1);
+    }
+    var w = 1 - s; return 3*w*w*s*y1 + 3*w*s*s*y2 + s*s*s;
+  }
+  function cssGlideCurrentX(now){
+    if (!cssGlideAnim) return knobX;
+    var t = clampN((now - cssGlideAnim.startTs) / cssGlideAnim.durMs, 0, 1);
+    return cssGlideAnim.fromX + (cssGlideAnim.toX - cssGlideAnim.fromX) * cssBezierY(0.22, 1, 0.36, 1, t);
+  }
+  function cancelCssGlide(){
+    if (cssGlideTimer){ clearTimeout(cssGlideTimer); cssGlideTimer = 0; }
+    cssGlideAnim = null;
+    if (root.classList.contains('desg-css-glide')) root.classList.remove('desg-css-glide');
+  }
   function setKnob(x){
-    cancelGlide();
+    cancelGlide(); cancelCssGlide();
     knobX = clampN(x, 0, spread());
     var css = knobX.toFixed(2) + 'px';
     if (css !== lastKnobCss){ lastKnobCss = css; knob.style.translate = css; syncStripClip(); }
     if (reduced) drawFrame(performance.now());
   }
+  // Compositor-driven CSS glide for label / key / commit jumps: survives main-thread host re-renders.
+  function cssGlideTo(targetX, tier, pulse){
+    targetX = clampN(targetX, 0, spread());
+    if (reduced || Math.abs(targetX - knobX) < 0.15){ setKnob(targetX); if (pulse) fireLeverBurstNow(tier); return; }
+    var startNow = performance.now();
+    var fromVisualX = cssGlideCurrentX(startNow);
+    cancelGlide();
+    var fromCss = knob.style.translate;
+    cancelCssGlide();
+    if (!fromCss){ knob.style.translate = fromVisualX.toFixed(2) + 'px'; }
+    try { win.__desgAnimUntil = startNow + 650; } catch (err) {}
+    root.style.setProperty('--desg-glide-dur', '140ms');
+    root.classList.add('desg-css-glide');
+    knobX = targetX;
+    lastKnobCss = knobX.toFixed(2) + 'px';
+    knob.style.translate = lastKnobCss;
+    cssGlideAnim = { fromX: fromVisualX, toX: targetX, startTs: startNow, durMs: 140 };
+    drawFrame(startNow);
+    cssGlideTimer = setTimeout(function(){
+      cssGlideTimer = 0;
+      cssGlideAnim = null;
+      root.classList.remove('desg-css-glide');
+      syncStripClip();
+      if (pulse) fireLeverBurstNow(tier);
+    }, 190);
+  }
   // Magnetic pull-in glide: 55–105ms distance-scaled duration, 0.62p+0.38p² curve; lever burst on detent landing.
   function glideKnobTo(targetX, tier, pulse){
+    cancelCssGlide();
     targetX = clampN(targetX, 0, spread());
-    if (glide && Math.abs(glide.targetX - targetX) < 0.15) return;
+    if (glide && Math.abs(glide.targetX - targetX) < 0.15) return true;
     cancelGlide();
     var fromX = knobX;
     var dist = Math.abs(targetX - fromX);
     if (reduced){
       knobX = targetX; knob.style.translate = knobX.toFixed(2) + 'px'; syncStripClip(); drawFrame(performance.now());
       if (pulse) fireLeverBurstNow(tier);
-      return;
+      return false;
     }
     if (dist < 0.15){
       knobX = targetX; knob.style.translate = knobX.toFixed(2) + 'px'; syncStripClip();
       if (pulse) fireLeverBurstNow(tier);
-      return;
+      return false;
     }
     glide = {
       fromX: fromX, targetX: targetX, tier: tier, pulse: !!pulse,
-      lastTick: performance.now(), elapsed: 0, durMs: clampN(46 + dist * 0.24, 55, 105), pulsed: false
+      startTs: performance.now(), lastTick: performance.now(), elapsed: 0, durMs: clampN(95 + dist * 0.3, 125, 170), pulsed: false
     };
     glideRaf = requestAnimationFrame(glideStep);
+    return true;
   }
   function glideStep(){
     glideRaf = 0;
     var g = glide; if (!g) return;
     var now = performance.now();
-    var dt = now - g.lastTick; g.lastTick = now;
-    if (dt > 0) g.elapsed += Math.min(dt, 18);
+    g.lastTick = now;
+    if (typeof g.startTs !== 'number') g.startTs = now;
+    g.elapsed = Math.max(0, now - g.startTs);
     var prog = clampN(g.elapsed / g.durMs, 0, 1);
     var eased = 0.62 * prog + 0.38 * prog * prog;
     knobX = g.fromX + (g.targetX - g.fromX) * eased;
@@ -679,7 +994,8 @@ function M1(e){
   }
   function updatePressed(){
     for (var i=0; i<stepBtns.length; i++){
-      stepBtns[i].setAttribute('aria-pressed', (!N && i === k) ? 'true' : 'false');
+      var pv = (!N && i === k) ? 'true' : 'false';
+      if (stepBtns[i].getAttribute('aria-pressed') !== pv) stepBtns[i].setAttribute('aria-pressed', pv);
     }
   }
   function layoutSteps(){
@@ -688,7 +1004,10 @@ function M1(e){
       var b = stepBtns[i];
       // Center every step label on its exact lever detent center (knob left + half knob width = posForIndex(i) + 8).
       var cx = n > 1 ? posForIndex(i) + 8 : w / 2;
-      b.style.left = cx.toFixed(2) + 'px'; b.style.right = 'auto'; b.style.transform = 'translateX(-50%)';
+      var leftCss = cx.toFixed(2) + 'px';
+      if (b.style.left !== leftCss) b.style.left = leftCss;
+      if (b.style.right !== 'auto') b.style.right = 'auto';
+      if (b.style.transform !== 'translateX(-50%)') b.style.transform = 'translateX(-50%)';
     }
   }
   function renderSteps(){
@@ -711,36 +1030,39 @@ function M1(e){
     }
     layoutSteps();
   }
+  function setTextIfChanged(el, txt){ if (el && el.textContent !== txt) el.textContent = txt; }
+  function setAttrIfChanged(el, name, val){ if (el && el.getAttribute(name) !== val) el.setAttribute(name, val); }
   function updateHeader(){
-    labelEl.textContent = labels.label || '';
-    fasterEl.textContent = labels.faster || '';
-    smarterEl.textContent = labels.smarter || '';
-    defaultBtn.textContent = labels.defaultLabel || 'Default';
-    defaultBtn.hidden = !L;
-    defaultBtn.setAttribute('aria-pressed', (L && N && E.length > 0) ? 'true' : 'false');
+    setTextIfChanged(labelEl, labels.label || '');
+    setTextIfChanged(fasterEl, labels.faster || '');
+    setTextIfChanged(smarterEl, labels.smarter || '');
+    setTextIfChanged(defaultBtn, labels.defaultLabel || 'Default');
+    if (defaultBtn.hidden !== !L) defaultBtn.hidden = !L;
+    var dbPressed = (L && N && E.length > 0) ? 'true' : 'false';
+    if (defaultBtn.getAttribute('aria-pressed') !== dbPressed) defaultBtn.setAttribute('aria-pressed', dbPressed);
     var curText = null;
     if (!drag && E.length > 0){
       var cur = E.length === 0 ? (labels.none || '—') : (N ? (labels.defaultLabel || 'Default') : (E[k] ? (E[k].name || E[k].id) : (labels.none || '—')));
-      valueEl.textContent = cur;
+      setTextIfChanged(valueEl, cur);
       curText = cur;
     }
-    try {
-      var trig = doc.querySelector('.dsh-claude-effort-btn');
-      if (trig && curText) trig.setAttribute('aria-label', (labels.label || '推理等级') + ' ' + curText);
-    } catch (err) {}
+    // Bottom-bar trigger aria-label is owned by the skin; writing it wakes skin Q5 scheduler.
     root.toggleAttribute('data-default', !!(N && E.length > 0));
     root.toggleAttribute('data-empty', E.length === 0);
     root.toggleAttribute('data-disabled', disabled);
-    root.setAttribute('data-desg-many', E.length >= 5 ? '1' : '0');
-    track.setAttribute('aria-label', labels.label || '');
-    track.setAttribute('aria-disabled', (disabled || E.length === 0) ? 'true' : 'false');
+    if (root.getAttribute('data-desg-many') !== (E.length >= 5 ? '1' : '0')) root.setAttribute('data-desg-many', E.length >= 5 ? '1' : '0');
+    setAttrIfChanged(track, 'aria-label', labels.label || '');
+    setAttrIfChanged(track, 'aria-disabled', (disabled || E.length === 0) ? 'true' : 'false');
     if (E.length > 0){
-      track.setAttribute('aria-valuemin', '0');
-      track.setAttribute('aria-valuemax', String(E.length - 1));
-      track.setAttribute('aria-valuenow', String(Math.max(0, k)));
-      track.setAttribute('aria-valuetext', N ? (labels.defaultLabel || 'Default') : (E[k] ? (E[k].name || E[k].id) : ''));
+      setAttrIfChanged(track, 'aria-valuemin', '0');
+      setAttrIfChanged(track, 'aria-valuemax', String(E.length - 1));
+      setAttrIfChanged(track, 'aria-valuenow', String(Math.max(0, k)));
+      setAttrIfChanged(track, 'aria-valuetext', N ? (labels.defaultLabel || 'Default') : (E[k] ? (E[k].name || E[k].id) : ''));
     } else {
-      track.removeAttribute('aria-valuemin'); track.removeAttribute('aria-valuemax'); track.removeAttribute('aria-valuenow'); track.removeAttribute('aria-valuetext');
+      if (track.hasAttribute('aria-valuemin')) track.removeAttribute('aria-valuemin');
+      if (track.hasAttribute('aria-valuemax')) track.removeAttribute('aria-valuemax');
+      if (track.hasAttribute('aria-valuenow')) track.removeAttribute('aria-valuenow');
+      if (track.hasAttribute('aria-valuetext')) track.removeAttribute('aria-valuetext');
     }
   }
   function applyTier(idx, instant){
@@ -752,19 +1074,19 @@ function M1(e){
     k = i; N = false;
     root.removeAttribute('data-default');
     if (fromDrag) setKnob(posForIndex(k));
-    else glideKnobTo(posForIndex(k), k, changed);
+    else cssGlideTo(posForIndex(k), k, changed);
     if (changed) markPending(k, false);
     updateHeader(); updatePressed(); applyTier(k, false);
-    if (changed) e.onPick(E[i].id);
+    if (changed) scheduleCommit(E[i].id);
   }
   function pickDefault(){
     if (disabled || !L) return;
     if (N) return;
     N = true; k = -1;
-    glideKnobTo(0, 0, false);
+    cssGlideTo(0, 0, false);
     markPending(0, true);
     updateHeader(); updatePressed(); applyTier(0, false);
-    e.onPick(undefined);
+    scheduleCommit(undefined);
   }
   defaultBtn.addEventListener('click', function(ev){
     ev.preventDefault(); ev.stopPropagation(); pickDefault();
@@ -816,10 +1138,12 @@ function M1(e){
   function onPointerUp(ev){ finishDrag(ev, false); }
   function onPointerCancel(ev){ finishDrag(ev, true); }
   function onPointerDown(ev){
+    if (commitTimer){ clearTimeout(commitTimer); commitTimer = 0; commitVal = null; }
+    try { win.__desgAnimUntil = 0; } catch (err) {}
     if (disabled || !E.length || drag) return;
     if (ev.button !== undefined && ev.button !== 0) return;
     ev.preventDefault(); ev.stopPropagation();
-    measure();
+    remeasure();
     var baseIdx = (k >= 0 && k < E.length) ? k : 0;
     drag = { id: ev.pointerId, idx: baseIdx };
     root.setAttribute('data-dragging', '');
@@ -854,7 +1178,7 @@ function M1(e){
     var wasOpen = popOpen;
     popOpen = open;
     if (open){
-      measure();
+      if (!wasOpen) remeasure();
       startLoop();
       if (!wasOpen && !reduced) fireLeverBurstNow(k < 0 ? 0 : k);
     } else stopLoop();
@@ -870,14 +1194,20 @@ function M1(e){
     popObs.observe(p, { attributes: true, attributeFilter: ['data-open'] });
     syncOpen();
   }
+  // Read-only geometry query for skin Q5 read phase: never writes DOM styles or canvas sizes.
   function measure(){
+    var w = track.clientWidth || 236, size = knob.offsetWidth || 16;
+    return { size: size, width: w };
+  }
+  // Full DOM/Canvas measurement reserved for explicit write paths.
+  function remeasure(){
     measureCanvas();
     measureImpact();
     layoutSteps();
     if (!drag && !glide) setKnob(posForIndex(k));
   }
   if (window.ResizeObserver){
-    resizeObs = new ResizeObserver(function(){ measure(); });
+    resizeObs = new ResizeObserver(function(){ remeasure(); });
     resizeObs.observe(track);
   }
 
@@ -901,14 +1231,25 @@ function M1(e){
         if (!E[i] || E[i].id !== newSteps[i].id || E[i].name !== newSteps[i].name){ changed = true; break; }
       }
     }
-    if (changed) clearPending();
-    if (pendingIdx >= 0 && !changed){
-      var pendingMatch = pendingDefault ? !!info.isDefault : (!info.isDefault && info.index === pendingIdx);
-      if (pendingMatch) clearPending();
-      else if (performance.now() < pendingUntil){
-        return;
+    var pendingIdNow = (typeof pendingId !== 'undefined') ? pendingId : null;
+    if (pendingIdx >= 0){
+      var matchPos = pendingIdx;
+      if (!pendingDefault && pendingIdNow){
+        var foundIdx = -1;
+        for (var pi = 0; pi < newSteps.length; pi++){
+          if (newSteps[pi] && newSteps[pi].id === pendingIdNow){ foundIdx = pi; break; }
+        }
+        if (foundIdx >= 0) matchPos = foundIdx;
       }
-      else clearPending();
+      var pendingMatch = pendingDefault ? !!info.isDefault : (!info.isDefault && info.index === matchPos && newSteps.length > 0);
+      if (pendingMatch){
+        clearPending();
+      } else if (performance.now() < pendingUntil){
+        // Inside protection window: never clear labels, never rebuild steps, never touch knob position.
+        return;
+      } else {
+        clearPending();
+      }
     }
     var firstRun = (E.length === 0 && newSteps.length > 0);
     E = newSteps.slice(); k = info.index; N = info.isDefault; L = info.hasDefaultChoice; identity = newIdentity;
@@ -920,7 +1261,7 @@ function M1(e){
     }
     lastAppliedSig = sig;
     if (changed) renderSteps();
-    measure();
+    remeasure();
     var targetPos = posForIndex(k);
     if (!drag){
       if (glide && Math.abs(glide.targetX - targetPos) < 0.6){ /* keep in-flight magnetic snap */ }
@@ -934,6 +1275,9 @@ function M1(e){
   }
 
   function dispose(){
+    if (commitTimer){ clearTimeout(commitTimer); commitTimer = 0; commitVal = null; }
+    cancelCssGlide();
+    clearPending();
     stopLoop();
     if (popObs){ popObs.disconnect(); popObs = null; }
     if (resizeObs){ try { resizeObs.disconnect(); } catch (err) {} resizeObs = null; }
@@ -952,7 +1296,7 @@ function M1(e){
     el: root,
     update: update,
     measure: measure,
-    wake: function(){ measure(); bindPop(); syncOpen(); if (running) { lastFrame = 0; if (!reduced && !raf) raf = requestAnimationFrame(tick); } },
+    wake: function(){ remeasure(); bindPop(); syncOpen(); if (running) { lastFrame = 0; if (!reduced && !raf) raf = requestAnimationFrame(tick); } },
     isHeld: function(){ return !!drag; },
     dispose: dispose
   };

@@ -12,12 +12,12 @@ function makeTempDir(t) {
   return dir;
 }
 
-test('versions aligned at 1.3.18 and Auto source files are removed from repository', () => {
-  assert.equal(PLUGIN_VERSION, '1.3.18');
-  assert.equal(PATCH_REV, '1.3.18');
-  assert.equal(REV_MARK, 'EFFORT_GEAR_PLUGIN_REV 1.3.18');
+test('versions aligned at 1.3.20 and Auto source files are removed from repository', () => {
+  assert.equal(PLUGIN_VERSION, '1.3.20');
+  assert.equal(PATCH_REV, '1.3.20');
+  assert.equal(REV_MARK, 'EFFORT_GEAR_PLUGIN_REV 1.3.20');
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.3.18');
+  assert.equal(pkg.version, '1.3.20');
   assert.ok(!pkg.keywords.includes('auto'));
   assert.ok(!JSON.stringify(pkg.scripts).includes('auto.js'));
   assert.ok(!JSON.stringify(pkg.scripts).includes('auto.test'));
@@ -120,7 +120,7 @@ test('real apply() touches neither model service nor step events, retires legacy
   );
   assert.equal(statusCode, 200);
   assert.equal(payload.ok, true);
-  assert.equal(payload.version, '1.3.18');
+  assert.equal(payload.version, '1.3.20');
   assert.equal(payload.mode, 'manual-only');
   assert.equal(payload.auto, false);
   assert.equal(payload.autoSupported, false);
@@ -152,7 +152,7 @@ test('archiveLegacyAutoState is idempotent and non-destructive when state file i
   assert.equal(archiveLegacyAutoState(broken).archived, false, 'second run on already-retired path is a no-op');
 });
 
-test('patchClientFile upgrades rev 1.2.1 build from pristine backup and is idempotent on rev 1.3.18', (t) => {
+test('patchClientFile upgrades rev 1.2.1 build from pristine backup and is idempotent on rev 1.3.20', (t) => {
   const dir = makeTempDir(t);
   const target = path.join(dir, 'client.js');
   const backup = path.join(dir, 'orig.js');
@@ -161,14 +161,14 @@ test('patchClientFile upgrades rev 1.2.1 build from pristine backup and is idemp
   // 1st run patches from pristine
   const r1 = patchClientFile({ target, backup, replacementFile: path.resolve('effort-gear-ui.js') });
   assert.equal(r1.status, 'patched');
-  assert.equal(r1.revision, '1.3.18');
-  // Simulate a stale 1.2.1-style patched target without REV 1.3.18 mark
+  assert.equal(r1.revision, '1.3.20');
+  // Simulate a stale 1.2.1-style patched target without REV 1.3.20 mark
   const stale = fs.readFileSync(target, 'utf8').replace(/EFFORT_GEAR_PLUGIN_REV 1\.3\.\d+/g, 'EFFORT_GEAR_PLUGIN_REV 1.2.1');
   assert.ok(!stale.includes(REV_MARK));
   fs.writeFileSync(target, stale, 'utf8');
   const r2 = patchClientFile({ target, backup, replacementFile: path.resolve('effort-gear-ui.js') });
   assert.equal(r2.status, 'patched');
-  assert.equal(r2.revision, '1.3.18');
+  assert.equal(r2.revision, '1.3.20');
   assert.ok(fs.readFileSync(target, 'utf8').includes(REV_MARK));
   // 3rd run is idempotent
   const r3 = patchClientFile({ target, backup, replacementFile: path.resolve('effort-gear-ui.js') });
@@ -197,6 +197,22 @@ test('buildPatched supports both 0.25 and 0.24 skin layouts without Auto UI', ()
   assert.ok(!p24.patched.includes('desg-auto'));
 });
 
+test('buildPatched gates the hidden model popover rebuild (L-gate, v1.3.20)', () => {
+  const ui = fs.readFileSync(path.resolve('effort-gear-ui.js'), 'utf8');
+  const bundle = 'function M1(e){}\nfunction jS(e){} function L(){let M=p.body();if(!M)return!1;let m=s.snapshot(),y=m?m.status:"idle";} function x(){return"obj",{layout(n){let r=e.footer();if(!r)return;;let s=[];}}}';
+  const p = buildPatched(bundle, ui);
+  assert.equal(p.lGateTuned, true);
+  assert.equal(p.patched.split('if(!p.mainOpen())').length - 1, 1);
+  assert.ok(p.patched.includes('dsh-claude-model-popover[data-open="true"]'));
+  // Already gated content stays gated (idempotent).
+  const p2 = buildPatched(p.patched.replace(REV_MARK, ''), ui);
+  assert.equal(p2.lGateTuned, true);
+  assert.equal(p2.patched.split('if(!p.mainOpen())').length - 1, 1);
+  // Bundles without the anchors still build and simply skip the gate.
+  const p3 = buildPatched('function M1(e){}\nfunction jS(e){}', ui);
+  assert.equal(p3.lGateTuned, false);
+});
+
 test('buildPatched tunes the effort popover hover timers: opens immediately (0ms) and closes at 280ms like Context Gear', () => {
   const ui = fs.readFileSync(path.resolve('effort-gear-ui.js'), 'utf8');
   const bundle = 'var c=Ot(()=>{E()},()=>{S()},Ht,la);\nfunction M1(e){}\nfunction jS(e){}\n';
@@ -215,7 +231,7 @@ test('buildPatched tunes the effort popover hover timers: opens immediately (0ms
 });
 
 
-test('patch guard self-heals external overwrite and preserves pristine backup (v1.3.18)', async (t) => {
+test('patch guard self-heals external overwrite and preserves pristine backup (v1.3.20)', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'effort-guard-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const fixture = 'function M1(e){return 2;} var pre=1; function jS(e){return 1;} function after(){return 3;}';

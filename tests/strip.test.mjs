@@ -133,10 +133,10 @@ test('stripDotProb integrated over a strip matches target spatial density for si
   assert.ok(nearLeverOn / Math.max(1, nearLeverTotal) >= 0.95, `near-lever occupied rate should be ~1, got ${nearLeverOn / nearLeverTotal}`);
 });
 
-test('UI source draws crisp circles only, solid tier color, right->left survival belt clipped flush to lever, centered labels, rev 1.3.18', () => {
-  assert.equal(PATCH_REV, '1.3.18');
-  assert.ok(REV_MARK.includes('1.3.18'));
-  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.18'));
+test('UI source draws crisp circles only, solid tier color, right->left survival belt clipped flush to lever, centered labels, rev 1.3.20', () => {
+  assert.equal(PATCH_REV, '1.3.20');
+  assert.ok(REV_MARK.includes('1.3.20'));
+  assert.ok(uiSource.includes('EFFORT_GEAR_PLUGIN_REV 1.3.20'));
   assert.ok(uiSource.includes('ROW_STEP = 4.0, CELL = 3.1, DOT_R = 1.55, ROWS = 6'), 'must use 6-row compact round-dot geometry');
   assert.ok(uiSource.includes('function dragDetentIndex(clientX, trackLeft, trackWidth, maxIdx)'), 'drag must map pointer position to exact detent index');
   assert.ok(!uiSource.includes('dragAnchorX +='), 'no residual-debt anchor stepping allowed');
@@ -366,7 +366,7 @@ test('drag handlers only glide to integer detent positions (never park between d
 });
 
 
-test('native OS hand cursor via CSS cursor:pointer with no custom cursor images (v1.3.18) and fast glide params', () => {
+test('native OS hand cursor via CSS cursor:pointer with no custom cursor images (v1.3.20) and fast glide params', () => {
   assert.ok(!uiSource.includes('DESG_CURSOR_GRAB =') && !uiSource.includes('DESG_CURSOR_GRABBING ='), 'custom cursor data variables removed');
   assert.ok(!uiSource.includes('--desg-cur-grab:') && !uiSource.includes('--desg-cur-fist:'), 'custom cursor CSS variables removed');
   assert.ok(!uiSource.includes('data:image/png;base64'), 'no custom cursor PNG base64 embedded in Effort UI');
@@ -376,6 +376,6 @@ test('native OS hand cursor via CSS cursor:pointer with no custom cursor images 
   assert.equal(uiSource.includes('clearGlobalGrabbingCursor'), true);
   assert.ok(uiSource.includes('if (st && st.textContent === css) return;'), 'ensureStyle refreshes by CSS content, not hardcoded rev');
   assert.ok(!uiSource.includes('downOnKnob'), 'dead drag variables removed');
-  assert.ok(uiSource.includes('clampN(46 + dist * 0.24, 55, 105)'), 'fast glide duration wired');
+  assert.ok(uiSource.includes('clampN(95 + dist * 0.3, 125, 170)'), 'wall-clock pull-in glide duration wired (125-170ms)');
   assert.ok(uiSource.includes('var eased = 0.62 * prog + 0.38 * prog * prog;'), 'faster-start convex easing wired');
 });

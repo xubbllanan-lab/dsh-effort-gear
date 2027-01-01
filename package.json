@@ -1,7 +1,7 @@
 {
   "name": "dsh-effort-gear",
-  "version": "1.3.18",
-  "description": "Manual-only Effort Gear dot-matrix slider plugin for dsh-claude-style: native OS hand cursor via CSS cursor:pointer (no custom cursor images), fast magnetic glide (55-105ms), precise pointer-targeted detent following, smooth label-click glide, self-healing patch guard and impact sparks.",
+  "version": "1.3.20",
+  "description": "Manual-only Effort Gear dot-matrix slider plugin for dsh-claude-style: L-gate skips rebuilding the hidden model popover while closed (cuts label-click full-page style recalc), glide-window Q5 quieting, native OS hand cursor via CSS cursor:pointer (no custom cursor images), fast magnetic glide (55-105ms), precise pointer-targeted detent following, smooth label-click glide, self-healing patch guard and impact sparks.",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",
